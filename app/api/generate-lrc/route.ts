@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { createClient, createAdmin } from '@/lib/supabase/server';
-import { AUDIO_UPLOAD_BUCKET, MAX_AUDIO_BYTES, getSafeAudioExtension } from '@/lib/audio-storage';
+import { AUDIO_UPLOAD_BUCKET, MAX_AUDIO_BYTES, getSafeAudioExtension, isUserAudioPath } from '@/lib/audio-storage';
 import { hasUnlimitedAccess } from '@/lib/owner-access';
 
 export const runtime = 'nodejs';
@@ -218,7 +218,7 @@ async function getUploadedAudio(
   fallbackName: string,
   fallbackType: string
 ) {
-  if (!audioPath.startsWith(`${userId}/`)) {
+  if (!isUserAudioPath(audioPath, userId)) {
     throw new Error('Invalid audio upload path');
   }
 
