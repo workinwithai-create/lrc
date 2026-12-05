@@ -89,6 +89,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Audio file exceeds 25MB limit' }, { status: 413 });
     }
 
+    // Keep the original recording in private storage for future corrections.
+    // Previously getUploadedAudio() deleted this object immediately.
+    let persistentAudioPath = audioPath;
+    if (!persistentAudioPath) {
+      const extension = getSafeAudioExtension(fileName, mimeType);
+      persistentAudioPath = `${user.id}/${crypto.randomUUID()}.${extension}`;
+      const { error: storageError } = await createAdmin().storage
+        .from(AUDIO_UPLOAD_BUCKET)
+        .upload(persistentAudioPath, Buffer.from(audioBuffer), { contentType: mimeType, upsert: false });
+      if (storageError) throw new Error('Could not preserve your recording. Please try again.');
+    }
+
     const audioForWhisper = new File([audioBuffer], fileName, { type: mimeType });
 
     // --- TRANSCRIBE: Whisper + Deepgram in parallel ---
@@ -127,10 +139,8 @@ export async function POST(req: NextRequest) {
     const duration = whisperResult.duration || getLastWordEnd(mergedWords);
     const lrcContent = buildLRC({ title, artist, durationSec: duration, lines: timedLines, offsetSeconds });
 
-    // Persist the original recording alongside the generated LRC.
-    // Signed uploads are already in private storage and must not be deleted.
-    const savedAudioPath = audioPath || await storeDirectAudio(user.id, audioBuffer, fileName, mimeType);
-    const { data: song, error: songError } = await supabase
+    // --- SAVE THE RECORDING + TIMED LYRICS TOGETHER ---
+    const { data: song, error: saveError } = await supabase
       .from('songs')
       .insert({
         user_id: user.id,
@@ -139,22 +149,20 @@ export async function POST(req: NextRequest) {
         duration_seconds: duration,
         mode,
         lrc_content: lrcContent,
+        audio_path: persistentAudioPath,
+        audio_filename: fileName.slice(0, 255),
         word_count: mergedWords.length,
         line_count: timedLines.length,
-        audio_storage_path: savedAudioPath,
-        audio_file_name: fileName,
-        audio_content_type: mimeType,
-        audio_size_bytes: audioBuffer.byteLength,
       })
       .select('id')
       .single();
 
-    if (songError || !song) {
-      console.error('LRC project save failed:', songError);
-      throw new Error('Could not save the song and original audio in your catalog. Please try again.');
+    if (saveError || !song) {
+      console.error('[LRC generation] Song was not saved:', saveError);
+      throw new Error('Could not save the song and recording. No generation credits were used.');
     }
 
-    // Charge only after the catalog has successfully saved the project.
+    // Only charge a credit once the song has been persisted.
     if (!isAdmin) {
       if (hasMonthlyQuota) {
         await supabase.from('profiles')
@@ -202,15 +210,6 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Persist direct multipart audio uploads as well as the normal signed-upload flow. */
-async function storeDirectAudio(userId: string, buffer: ArrayBuffer, name: string, mime: string) {
-  const path = userId + '/' + crypto.randomUUID() + '.' + getSafeAudioExtension(name, mime);
-  const { error } = await createAdmin().storage.from(AUDIO_UPLOAD_BUCKET)
-    .upload(path, buffer, { contentType: mime, upsert: false });
-  if (error) throw new Error('Could not store original audio: ' + error.message);
-  return path;
-}
-
 // ---------- Deepgram ----------
 
 async function getUploadedAudio(
@@ -233,7 +232,7 @@ async function getUploadedAudio(
   }
 
   const audioBuffer = await data.arrayBuffer();
-  // Do not delete: the original recording remains part of the song project.
+  // Do not delete: the song catalog references this private storage object.
 
   return {
     audioBuffer,

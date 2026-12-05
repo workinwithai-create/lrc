@@ -1,96 +1,26 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { AUDIO_UPLOAD_BUCKET, MAX_AUDIO_BYTES, getAudioMimeType } from '@/lib/audio-storage';
 import TimingEditor from './TimingEditor';
 
 export default function CatalogTimingEditor({
-  songId, title, artist, initialLrc,
+  songId, title, artist, initialLrc, hasStoredAudio,
 }: {
   songId: string;
   title: string;
   artist: string | null;
   initialLrc: string;
+  hasStoredAudio: boolean;
 }) {
   const [lrc, setLrc] = useState(initialLrc);
-  const [savedAudio, setSavedAudio] = useState<File | null>(null);
-  const [audioState, setAudioState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
-  const [attaching, setAttaching] = useState(false);
-  const [attachError, setAttachError] = useState('');
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    async function restoreAudio() {
-      try {
-        const response = await fetch('/api/songs/' + encodeURIComponent(songId) + '/audio', {
-          signal: controller.signal, cache: 'no-store',
-        });
-        if (response.status === 404) {
-          if (active) setAudioState('missing');
-          return;
-        }
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Could not open saved audio');
-        const fileResponse = await fetch(result.url, { signal: controller.signal });
-        if (!fileResponse.ok) throw new Error('Could not download saved audio');
-        const blob = await fileResponse.blob();
-        if (active) {
-          setSavedAudio(new File([blob], result.fileName || 'original-audio', {
-            type: result.contentType || blob.type || 'audio/mpeg',
-          }));
-          setAudioState('ready');
-        }
-      } catch (err) {
-        if (active && !controller.signal.aborted) {
-          console.error('LRC saved audio recovery failed:', err);
-          setAudioState('error');
-        }
-      }
-    }
-    void restoreAudio();
-    return () => { active = false; controller.abort(); };
-  }, [songId]);
-
-  async function attachOriginal(file: File) {
-    setAttachError('');
-    const mime = getAudioMimeType(file.name, file.type);
-    if (!mime || file.size === 0 || file.size > MAX_AUDIO_BYTES) {
-      setAttachError('Choose an MP3, M4A, WAV, or other supported audio file up to 25 MB.');
-      return;
-    }
-    setAttaching(true);
-    try {
-      const tokenResponse = await fetch('/api/audio-upload-token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: file.name, contentType: mime, size: file.size }),
-      });
-      const token = await tokenResponse.json();
-      if (!tokenResponse.ok) throw new Error(token.error || 'Could not prepare audio upload');
-      const supabase = createClient();
-      const { error } = await supabase.storage.from(AUDIO_UPLOAD_BUCKET)
-        .uploadToSignedUrl(token.path, token.token, file, { contentType: mime });
-      if (error) throw new Error(error.message);
-      const saveResponse = await fetch('/api/songs/' + encodeURIComponent(songId) + '/audio', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          path: token.path, fileName: file.name, contentType: mime, size: file.size,
-        }),
-      });
-      const saved = await saveResponse.json();
-      if (!saveResponse.ok) throw new Error(saved.error || 'Could not attach recording');
-      setSavedAudio(file);
-      setAudioState('ready');
-    } catch (error) {
-      setAttachError(error instanceof Error ? error.message : 'Audio could not be saved');
-    } finally {
-      setAttaching(false);
-    }
-  }
+  const [hasAudio, setHasAudio] = useState(hasStoredAudio);
+  const [localRecording, setLocalRecording] = useState<File | null>(null);
+  const [working, setWorking] = useState(false);
+  const [recordingError, setRecordingError] = useState('');
+  const audioUrl = `/api/songs/${songId}/audio`;
 
   function download() {
     const fileName = (title || 'song').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.lrc';
@@ -100,6 +30,58 @@ export default function CatalogTimingEditor({
     anchor.download = fileName;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function attachRecording(file: File) {
+    setWorking(true);
+    setRecordingError('');
+    try {
+      const type = getAudioMimeType(file.name, file.type);
+      if (!type || !file.size || file.size > MAX_AUDIO_BYTES) throw new Error('Choose a supported recording under 25MB.');
+      const tokenResponse = await fetch('/api/audio-upload-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName: file.name, contentType: type, size: file.size }),
+      });
+      const token = await tokenResponse.json();
+      if (!tokenResponse.ok) throw new Error(token.error || 'Could not prepare audio upload');
+
+      const { error: uploadError } = await createClient().storage.from(AUDIO_UPLOAD_BUCKET)
+        .uploadToSignedUrl(token.path, token.token, file, { contentType: type });
+      if (uploadError) throw new Error(uploadError.message);
+
+      const saveResponse = await fetch(audioUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: token.path, filename: file.name }),
+      });
+      const saved = await saveResponse.json();
+      if (!saveResponse.ok) throw new Error(saved.error || 'Could not attach recording');
+
+      setLocalRecording(file);
+      setHasAudio(true);
+    } catch (error) {
+      setRecordingError(error instanceof Error ? error.message : 'Could not attach recording');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function loadRecordingForTools() {
+    setWorking(true);
+    setRecordingError('');
+    try {
+      const response = await fetch(audioUrl, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not open the saved recording');
+      const blob = await response.blob();
+      if (!blob.size || blob.size > MAX_AUDIO_BYTES) throw new Error('Saved recording exceeds editor memory limit.');
+      const name = `${(title || 'song').replace(/[^a-z0-9_-]/gi, '-')}.mp3`;
+      setLocalRecording(new File([blob], name, { type: blob.type || 'audio/mpeg' }));
+    } catch (error) {
+      setRecordingError(error instanceof Error ? error.message : 'Could not load recording');
+    } finally {
+      setWorking(false);
+    }
   }
 
   return (
@@ -112,26 +94,37 @@ export default function CatalogTimingEditor({
       <div className="flex flex-wrap gap-3">
         <button type="button" onClick={download} className="bg-blood text-paper font-mono text-xs font-bold px-5 py-3">Download corrected .lrc</button>
         <button type="button" onClick={() => void navigator.clipboard.writeText(lrc)} className="border-2 border-ink font-mono text-xs font-bold px-5 py-3">Copy LRC</button>
+        {hasAudio && (
+          <a href={`${audioUrl}?download=1`} className="border-2 border-ink font-mono text-xs font-bold px-5 py-3">Download recording</a>
+        )}
       </div>
-      <p role="status" className="font-mono text-xs text-mute">
-        {audioState === 'loading' && 'Loading your saved original recording…'}
-        {audioState === 'ready' && 'Original audio and timed lyrics restored from your catalog.'}
-        {audioState === 'missing' && 'This older project has no saved original audio. You can attach a local recording for editing.'}
-        {audioState === 'error' && 'Audio could not be loaded. Your saved LRC is still available.'}
-      </p>
-      {audioState === 'missing' && (
-        <label className="block border-2 border-ink p-4 font-mono text-xs font-bold">
-          {attaching ? 'Saving original audio to this project…' : 'Attach original audio and save it permanently with this LRC'}
-          <input type="file" accept=".mp3,.wav,.m4a,.mp4,.aac,.flac,.ogg,.webm,audio/*"
-            disabled={attaching} className="block mt-3 w-full text-xs"
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              if (file) void attachOriginal(file);
-            }} />
-        </label>
-      )}
-      {attachError && <p role="alert" className="font-mono text-xs text-blood">{attachError}</p>}
-      <TimingEditor key={songId} initialLrc={lrc} audioFile={savedAudio} audioLoading={audioState === 'loading'} songId={songId} onLrcChange={setLrc} />
+      <section className="border-2 border-ink p-4 space-y-3">
+        <h2 className="font-display text-xl uppercase">Your saved song</h2>
+        {hasAudio ? (
+          <>
+            <p className="text-sm">Recording and editable timed lyrics are linked in your catalog. You can listen and adjust line timing below.</p>
+            {!localRecording && (
+              <button disabled={working} onClick={() => void loadRecordingForTools()} className="border-2 border-ink px-4 py-2 font-mono text-xs font-bold disabled:opacity-50">
+                {working ? 'Loading recording…' : 'Load saved recording into karaoke and creative tools'}
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="text-sm">This older LRC has no retained recording. Select the original song to attach it without regenerating lyrics or spending credits.</p>
+            <input type="file" accept=".mp3,.m4a,.wav,.flac,.ogg,.aac,.webm,audio/*" disabled={working}
+              aria-label="Reattach your original recording"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file) void attachRecording(file);
+              }}
+              className="block w-full font-mono text-xs" />
+            {working && <p className="font-mono text-xs" role="status">Saving recording to your song…</p>}
+          </>
+        )}
+        {recordingError && <p role="alert" className="text-sm text-blood">{recordingError}</p>}
+      </section>
+      <TimingEditor key={songId} initialLrc={initialLrc} audioFile={localRecording} savedAudioUrl={hasAudio ? audioUrl : null} songId={songId} onLrcChange={setLrc} />
     </main>
   );
 }
