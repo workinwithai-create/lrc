@@ -15,6 +15,7 @@ export default function StructuredData() {
       'Line-by-line timing correction',
       'Lyric video generator',
       'Karaoke player',
+      'Vocal timing coach',
       'Hook extractor',
       'Song structure mapper',
     ],

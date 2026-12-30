@@ -1,5 +1,7 @@
 'use client';
 
+import { simpleLrc } from '@/lib/lrc-timing';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
@@ -24,7 +26,7 @@ export default function CatalogTimingEditor({
 
   function download() {
     const fileName = (title || 'song').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.lrc';
-    const url = URL.createObjectURL(new Blob([lrc], { type: 'text/plain;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([simpleLrc(lrc)], { type: 'text/plain;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = fileName;
@@ -93,7 +95,7 @@ export default function CatalogTimingEditor({
       </div>
       <div className="flex flex-wrap gap-3">
         <button type="button" onClick={download} className="bg-blood text-paper font-mono text-xs font-bold px-5 py-3">Download corrected .lrc</button>
-        <button type="button" onClick={() => void navigator.clipboard.writeText(lrc)} className="border-2 border-ink font-mono text-xs font-bold px-5 py-3">Copy LRC</button>
+        <button type="button" onClick={() => void navigator.clipboard.writeText(simpleLrc(lrc))} className="border-2 border-ink font-mono text-xs font-bold px-5 py-3">Copy LRC</button>
         {hasAudio && (
           <a href={`${audioUrl}?download=1`} className="border-2 border-ink font-mono text-xs font-bold px-5 py-3">Download recording</a>
         )}

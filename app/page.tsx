@@ -52,6 +52,7 @@ export default function LandingPage() {
               >
                 Open the lyric studio →
               </Link>
+              <Link href="/workshop" className="font-mono text-xs font-bold uppercase underline underline-offset-4">Already have an LRC? Open workshop →</Link>
               <span className="font-mono text-xs text-mute">
                 iPhone Files supported · handwritten playback
               </span>
@@ -168,7 +169,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Creative workshop - capabilities are labelled at their actual beta scope */ }
+      {/* Creative workshop */ }
       <section className="bg-paper border-t-[3px] border-ink py-20" id="creative-workshop">
         <div className="max-w-6xl mx-auto px-6">
           <div className="font-mono text-[10px] tracking-[0.2em] uppercase text-blood mb-3">// Creative Workshop</div>
@@ -176,25 +177,23 @@ export default function LandingPage() {
             More than an<br/><span className="text-blood italic font-serif">LRC file.</span>
           </h2>
           <p className="font-serif italic text-xl text-mute max-w-2xl mb-12">
-            These tools now have working early versions. Open any one, load your timed lyrics and recording, and start creating. Advanced analysis and universal MP4 support remain in development.
+            Load your recording and timed lyrics once. Practice a verse, check your phrasing, then turn the chorus into a clip.
           </p>
           <div className="grid md:grid-cols-2 gap-4">
             {[
-              {feature:'karaoke',title:'Karaoke Player',status:'BETA',desc:'Follow timed lyric lines, jump to a phrase and loop a verse or chorus. Word highlighting is approximate.'},
-              {feature:'video',title:'Lyric Video Generator',status:'BETA',desc:'Animate lyrics with your recording, select notebook or midnight style, and export MP4 where supported or WebM.'},
-              {feature:'timing',title:'Vocal Timing Practice',status:'BETA',desc:'Tap your vocal entries and see how early or late they are against the LRC. Automatic vocal analysis is still planned.'},
-              {feature:'snippets',title:'Hook Extractor',status:'BETA',desc:'Find chorus and repeated-lyric highlights, preview 15–30-second moments and download a real WAV clip.'},
-              {feature:'structure',title:'Song Structure Mapper',status:'BETA',desc:'Detect and rename verse, chorus and bridge sections; export a timestamped arrangement as JSON for INK.'},
-            ].map(item=><article key={item.feature} className="border-2 border-ink p-6 flex flex-col justify-between gap-5">
+              {feature:'karaoke',title:'Karaoke Player',desc:'Sing along word by word, slow down a tricky line or loop the chorus. Line-only files use estimated word timing.'},
+              {feature:'video',title:'Lyric Video Generator',desc:'Choose a look, add your artist name and render a full song or hook in landscape or portrait. Export MP4 where supported, or WebM.'},
+              {feature:'timing',title:'Vocal Timing Coach',desc:'Compare a solo vocal with your lyric cues or beat grid. See how many milliseconds early or late you came in, then listen back.'},
+              {feature:'snippets',title:'Hook Extractor',desc:'Find repeated lines and chorus highlights. Preview the exact 15–30 second cut, download a WAV or make a vertical lyric video.'},
+              {feature:'structure',title:'Song Structure Mapper',desc:'Map verses, choruses and breaks. Move a boundary, split or merge sections and download your arrangement as JSON for INK.'},
+            ].map(item=><Link key={item.feature} href={'/workshop?feature='+item.feature}
+              className="border-2 border-ink p-6 flex flex-col justify-between gap-5 hover:hard-shadow hover:bg-gold/10 focus-visible:outline-4 focus-visible:outline-blood">
               <div>
-                <div className="flex gap-3 items-start justify-between">
-                  <h3 className="font-display text-2xl uppercase tracking-tight">{item.title}</h3>
-                  <span className="border border-blood text-blood px-2 py-1 text-[10px] font-mono font-bold tracking-widest">{item.status}</span>
-                </div>
+                <h3 className="font-display text-2xl uppercase tracking-tight">{item.title}</h3>
                 <p className="font-serif italic text-lg text-mute mt-1">{item.desc}</p>
               </div>
-              <Link href={'/workshop?feature='+item.feature} className="font-mono text-xs font-bold uppercase text-blood hover:underline">→ Open tool</Link>
-            </article>)}
+              <span className="font-mono text-xs font-bold uppercase text-blood tracking-wider">Open {item.title} →</span>
+            </Link>)}
           </div>
         </div>
       </section>

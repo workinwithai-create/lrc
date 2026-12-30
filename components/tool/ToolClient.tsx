@@ -1,5 +1,7 @@
 'use client';
 
+import { simpleLrc } from '@/lib/lrc-timing';
+
 import { useState, useRef } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
@@ -138,7 +140,7 @@ export default function ToolClient({ user, totalCredits: initialCredits }: Props
       setProgress(100);
       setStatusMsg('Done!');
       setResult({
-        lrc: data.lrc,
+        lrc: data.enhancedLrc ?? data.lrc,
         wordCount: data.wordCount,
         lineCount: data.lineCount,
         duration: data.duration,
@@ -156,7 +158,7 @@ export default function ToolClient({ user, totalCredits: initialCredits }: Props
     if (!result) return;
     const filename =
       (songTitle || 'song').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.lrc';
-    const blob = new Blob([result.lrc], { type: 'text/plain' });
+    const blob = new Blob([simpleLrc(result.lrc)], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -169,7 +171,7 @@ export default function ToolClient({ user, totalCredits: initialCredits }: Props
 
   function copy() {
     if (!result) return;
-    navigator.clipboard.writeText(result.lrc);
+    navigator.clipboard.writeText(simpleLrc(result.lrc));
   }
 
   function reset() {
@@ -424,7 +426,7 @@ Chorus line`}
                 </span>
               </div>
               <pre className="bg-ink text-paper p-4 font-mono text-xs leading-loose max-h-80 overflow-auto whitespace-pre">
-                {result.lrc}
+                {simpleLrc(result.lrc)}
               </pre>
               <TimingEditor
                 key={result.songId || result.duration}

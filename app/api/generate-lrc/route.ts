@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { serializeLrc, simpleLrc, withWordTimes } from '@/lib/lrc-timing';
 import OpenAI from 'openai';
 import { createClient, createAdmin } from '@/lib/supabase/server';
 import { AUDIO_UPLOAD_BUCKET, MAX_AUDIO_BYTES, getSafeAudioExtension } from '@/lib/audio-storage';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 type WhisperWord = { word: string; start: number; end: number };
 type DeepgramWord = { word: string; start: number; end: number; confidence: number };
-type TimedLine = { line: string; seconds: number };
+type TimedLine = { line: string; seconds: number; words?: WhisperWord[] };
 
 export async function POST(req: NextRequest) {
   try {
@@ -192,7 +193,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      lrc: lrcContent,
+      lrc: simpleLrc(lrcContent),
+      enhancedLrc: lrcContent,
       wordCount: mergedWords.length,
       lineCount: timedLines.length,
       duration,
@@ -321,6 +323,7 @@ function groupWordsIntoLines(words: WhisperWord[]): TimedLine[] {
       lines.push({
         line: current.map(x => x.word.trim()).join(' ').trim(),
         seconds: current[0].start,
+        words: current,
       });
       current = [];
     }
@@ -513,14 +516,18 @@ function alignLyricsToWords(userLines: string[], words: WhisperWord[]): TimedLin
     }
   }
 
-  return result.map(({ line, seconds }) => ({ line, seconds }));
-}
-
-function toTimestamp(seconds: number): string {
-  if (isNaN(seconds) || seconds < 0) seconds = 0;
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `[${String(mins).padStart(2, '0')}:${secs.toFixed(2).padStart(5, '0')}]`;
+  // Preserve word timings for fully aligned lines without changing the writer's text.
+  const byLine = new Map<number, WhisperWord[]>();
+  for (const [k, wi] of lyricToWhisper) {
+    const { lineIdx, word } = lyricWords[k];
+    if (word !== whisperNorm[wi].norm || !lineTimestamps.has(lineIdx)) continue;
+    const matches = byLine.get(lineIdx) ?? [];
+    matches[lyricWordPos[k]] = words[wi];
+    byLine.set(lineIdx, matches);
+  }
+  return result.map(({ line, seconds }, i) => ({
+    line, seconds, words: byLine.get(i)?.filter(Boolean),
+  }));
 }
 
 function formatDuration(seconds: number): string {
@@ -542,14 +549,10 @@ function buildLRC({
   lines: TimedLine[];
   offsetSeconds?: number;
 }): string {
-  let lrc = '';
-  lrc += `[ti:${title}]\n`;
-  lrc += `[ar:${artist}]\n`;
-  lrc += `[length:${formatDuration(durationSec)}]\n`;
-  lrc += `[tool:LRC Forge]\n\n`;
-  for (const item of lines) {
-    const adjusted = Math.max(0, item.seconds - offsetSeconds);
-    lrc += `${toTimestamp(adjusted)}${item.line}\n`;
-  }
-  return lrc;
+  return serializeLrc({
+    metadata: [`[ti:${title}]`, `[ar:${artist}]`, `[length:${formatDuration(durationSec)}]`, '[tool:LRC Forge]'],
+    lines: lines.map(item => withWordTimes(
+      item.line, Math.max(0, item.seconds - offsetSeconds), item.words, offsetSeconds,
+    )),
+  });
 }
