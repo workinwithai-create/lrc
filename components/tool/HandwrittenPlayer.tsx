@@ -4,7 +4,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parseLrc } from '@/lib/lrc-timing';
 import { getWritingInterval, handwritingFraction, writingOffsetLabel } from '@/lib/handwriting-timing';
 
-type Props = { lrc: string; audioFile?: File | null; title?: string; artist?: string };
+type Props = { onSelectAudio: (file: File) => void; lrc: string; audioFile?: File | null; title?: string; artist?: string };
 
 const MAX_VISIBLE = 350;
 const DEFAULT_OFFSET = 0;
@@ -41,10 +41,9 @@ const LetterStrokes = memo(function LetterStrokes({ text, visible, active }: { t
 });
 
 /** Audio-driven handwriting animation: playback time is the only clock, so seeking and pausing remain exact. */
-export default function HandwrittenPlayer({ lrc, audioFile, title, artist }: Props) {
+export default function HandwrittenPlayer({ lrc, audioFile, title, artist, onSelectAudio }: Props) {
   const parsed = useMemo(() => parseLrc(lrc), [lrc]);
   const lines = useMemo(() => parsed.lines.slice(0, MAX_VISIBLE), [parsed]);
-  const [localAudio, setLocalAudio] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [playhead, setPlayhead] = useState(0);
   // Negative starts writing before the vocal, positive starts after it.
@@ -59,7 +58,7 @@ export default function HandwrittenPlayer({ lrc, audioFile, title, artist }: Pro
   const raf = useRef<number>(0);
   const lastRendered = useRef(-1);
 
-  const source = audioFile ?? localAudio;
+  const source = audioFile;
 
   useEffect(() => {
     if (!source) { setAudioUrl(null); return; }
@@ -114,7 +113,7 @@ export default function HandwrittenPlayer({ lrc, audioFile, title, artist }: Pro
         {!audioFile && (
           <label className="handwriting-audio-upload">
             Choose recording to play
-            <input type="file" accept=".mp3,.wav,.m4a,.aac,.flac,.ogg,.webm,audio/*" onChange={e => setLocalAudio(e.target.files?.[0] ?? null)} />
+            <input type="file" accept=".mp3,.wav,.m4a,.aac,.flac,.ogg,.webm,audio/*" onChange={e => { const file = e.target.files?.[0]; if (file) onSelectAudio(file); }} />
           </label>
         )}
         <audio

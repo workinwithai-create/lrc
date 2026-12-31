@@ -11,12 +11,12 @@ import HookExtractor from './HookExtractor';
 import SongMap from './SongMap';
 
 type Feature = 'karaoke'|'video'|'timing'|'snippets'|'structure';
-type Props = { initialLrc?: string; initialAudio?: File | null; initialTab?: Feature };
+type Props = { loadingAudio?: boolean; onLocalAudio?: (file: File) => void; initialLrc?: string; initialAudio?: File | null; initialTab?: Feature };
 const tabs: {key: Feature; title: string; icon: string; hint: string}[] = [
   { key:'karaoke', title:'Karaoke', icon:'M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0z M5 10v1a7 7 0 1 0 14 0v-1 M12 18v4 M8 22h8',
-    hint:'Sing along word by word. Jump to any line or loop a section.' },
+    hint:'Play the song and follow the highlighted words. Use an instrumental version with the same timing to sing without the lead vocal.' },
   { key:'video', title:'Video', icon:'M3 4h18v16H3z M10 9l5 3-5 3z',
-    hint:'Style a lyric video for a full song or a short clip.' },
+    hint:'Turn the audio and lyrics into a video. Preview with Play, choose a style, then tap Export. No camera needed.' },
   { key:'timing', title:'Timing', icon:'M3 10v4 M7.5 6v12 M12 2v20 M16.5 7v10 M21 10v4',
     hint:'Measure how early or late you sing each line using a solo vocal take.' },
   { key:'snippets', title:'Hooks', icon:'M9 6a3 3 0 1 0-6 0 3 3 0 1 0 6 0 M9 18a3 3 0 1 0-6 0 3 3 0 1 0 6 0 M8 8l13 13 M8 16L21 3',
@@ -35,7 +35,7 @@ function readLyrics(raw: string): LrcDocument & { error?: string } {
   return { lines: [], metadata: [], error: 'No timestamps found. Choose an LRC with line times like [00:12.50].' };
 }
 
-export default function FeatureStudio({initialLrc='', initialAudio=null, initialTab='karaoke'}: Props) {
+export default function FeatureStudio({initialLrc='', initialAudio=null, initialTab='karaoke', loadingAudio, onLocalAudio}: Props) {
   const [lyrics, setLyrics] = useState({raw: initialLrc, name: ''});
   const [audio, setAudio] = useState<File | null>(initialAudio);
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -205,7 +205,7 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
         {loaded && <button type="button" className="border border-paper/50 px-3 py-2 text-xs shrink-0 min-h-11"
           aria-expanded={changing} onClick={() => setChanging(!changing)} disabled={busy}>{changing ? 'Hide files' : 'Files'}</button>}
       </div>
-      {!loaded && <p className="font-serif italic text-xl mt-2 opacity-90">{tabs[tabIndex].hint}</p>}
+
     </div>
     <div role="tablist" aria-label="Song tools" className="forge-tabs">
       {tabs.map((t,i) => <button type="button" key={t.key} role="tab" aria-selected={i === tabIndex}
@@ -223,7 +223,11 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
       </button>)}
     </div>
     <div className="border-2 border-t-0 border-ink p-3 sm:p-6 bg-paper space-y-4">
-      <div className={(loaded && !changing ? 'hidden' : 'grid') + ' gap-2 ' + (!initialLrc ? 'sm:grid-cols-2' : '')}>
+      <p className="text-sm leading-relaxed">{tabs[tabIndex].hint}</p>
+      {loadingAudio && <p role="status" className="font-bold">Opening the saved recording…</p>}
+      {!loadingAudio && !audio && doc.lines.length > 0 && (activeTab === 'karaoke' || activeTab === 'video') &&
+        <p className="text-sm"><strong>Lyrics loaded. Add the matching audio.</strong> On iPhone, tap <b>Choose File</b> and pick your song from Files. This copy stays in your browser.</p>}
+      <div className={(loadingAudio || (loaded && !changing) ? 'hidden' : 'grid') + ' gap-2 ' + (!initialLrc ? 'sm:grid-cols-2' : '')}>
         {!initialLrc && <label className="forge-input">
           <span>{lyrics.name ? 'Change timed lyrics' : '01 · Choose timed lyrics'}</span>
           <span>{lyrics.name || '.lrc or timed text'}</span>
@@ -231,22 +235,24 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
             onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importLyrics(f); }}/>
         </label>}
         <label className="forge-input">
-          <span>{audio ? 'Change recording' : (initialLrc ? '' : '02 · ') + 'Choose recording'}</span>
+          <span>{audio ? 'Change recording' : (initialLrc ? '' : '02 · ') + 'Choose song audio'}</span>
           <span>{audio?.name || 'MP3, M4A, WAV or FLAC'}</span>
           <input className="sr-only" type="file" aria-label="Choose workshop recording" disabled={busy}
-            accept=".mp3,.m4a,.wav,.aac,.flac,.ogg,.webm,audio/*"
+            accept=".mp3,.m4a,.wav,.aac,.flac,.ogg,.webm,.aif,.aiff,.caf,.mpga,audio/mpeg,audio/mp4,audio/wav,audio/flac"
             onChange={e => {
               const f = e.target.files?.[0]; e.target.value = '';
               if (!f) return;
               if (!f.size) { setError('The selected recording is empty.'); return; }
               setError('');
               setRate(1);
+              onLocalAudio?.(f);
               setAudio(f);
             }}/>
         </label>
       </div>
       {(error || doc.error) && <p role="alert" className="text-sm text-blood">{error || doc.error}</p>}
       <div hidden={!audio}>
+        {audio && <div className="text-xs mb-2 break-all"><strong>{duration ? 'Ready to play' : 'Loading audio'}</strong> · {audio.name}</div>}
         <audio ref={player} controls={!busy} preload="metadata" className="w-full block" aria-label="Workshop audio"
           onLoadedMetadata={e => {
             const seconds = e.currentTarget.duration;
@@ -277,10 +283,10 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
           {doc.lines.length ? 'This file contains section markers only. Open Map to edit them.' :
             'Start with timed lyrics from your files or generate them in the studio. Switch tools here without loading the song again.'}
         </p> : <>
-          {activeTab === 'karaoke' && <Karaoke lines={spoken} sections={sections} time={time} duration={duration}
+          {activeTab === 'karaoke' && duration > 0 && <Karaoke lines={spoken} sections={sections} time={time} duration={duration}
             loop={loop} seek={seek} onLoop={i => { setLoop(i); if (i !== null) playAt(sections[i].start); }}
             download={() => download(new Blob([serializeLrc(doc)],{type:'text/plain;charset=utf-8'}),'-enhanced.lrc')}/>}
-          <div hidden={activeTab !== 'video'}>
+          <div hidden={activeTab !== 'video' || !duration}>
             <LyricVideoExport active={activeTab === 'video'} player={player} lines={doc.lines} audioFile={audio} title={title} playbackTime={activeTab === 'video' ? time : 0}
               clip={videoClip} onBusyChange={rendering => { if (rendering) player.current?.pause(); setBusy(rendering); }}/>
           </div>

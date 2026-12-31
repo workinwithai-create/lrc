@@ -64,7 +64,7 @@ export default function Karaoke({ lines, sections, time, duration, loop, onLoop,
       {lines.map((line,i) => <button type="button" key={i} disabled={!duration || line.seconds >= duration} onClick={() => seek(line.seconds)}
         aria-current={i === index ? 'true' : undefined}
         className={'flex gap-3 items-baseline w-full p-3 text-left min-h-11 text-sm disabled:opacity-60 ' + (i === index ? 'bg-gold/25 font-bold' : '')}>
-        <span className="text-xs text-mute">{clock(line.seconds)}</span><span dir="auto">{line.text}</span>
+        <span className="text-xs text-mute whitespace-nowrap shrink-0">{clock(line.seconds)}</span><span dir="auto">{line.text}</span>
       </button>)}
     </div>
     {tagged > 0 && <button type="button" className="forge-action" onClick={download}>Save word-timed .lrc</button>}

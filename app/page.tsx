@@ -17,9 +17,9 @@ export default function LandingPage() {
           LRC<span className="font-serif italic text-blood text-2xl mx-1">&</span>FORGE
         </div>
         <div className="flex gap-3 items-center">
-          <Link href="/login" className="font-mono text-xs font-bold tracking-widest uppercase hover:text-blood">
+          <a href="/login" className="font-mono text-xs font-bold tracking-widest uppercase hover:text-blood">
             Sign in
-          </Link>
+          </a>
           <Link
             href="/tool"
             className="bg-ink text-paper px-4 py-2 font-display text-sm tracking-wider uppercase hover:bg-blood transition-colors"
@@ -206,7 +206,7 @@ export default function LandingPage() {
           </div>
           <div className="flex gap-6 font-mono text-[10px] tracking-widest uppercase">
             <Link href="/pricing" className="hover:text-blood">Pricing</Link>
-            <Link href="/login" className="hover:text-blood">Log In</Link>
+            <a href="/login" className="hover:text-blood">Log In</a>
             <a href="mailto:hello@lrcforge.com" className="hover:text-blood">Contact</a>
           </div>
         </div>

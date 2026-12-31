@@ -53,7 +53,10 @@ export async function hasLrcAccess(client: SupabaseClient, user: User) {
 export function safeNextPath(value: string | null | undefined, fallback = '/dashboard') {
   const next = String(value || '').trim();
   if (!next.startsWith('/') || next.startsWith('//')) return fallback;
-  if (next.startsWith('/auth/wwa-bridge')) return fallback;
+  if (/[\\\u0000-\u001f]/.test(next)) return fallback;
+  const url = new URL(next, LRC_ORIGIN);
+  if (url.origin !== LRC_ORIGIN || url.pathname.startsWith('/auth/') ||
+      ['/login', '/signup'].includes(url.pathname)) return fallback;
   return next;
 }
 

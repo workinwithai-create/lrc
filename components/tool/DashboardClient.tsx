@@ -181,7 +181,7 @@ export default function DashboardClient({
                       {song.audio_path ? 'Recording saved' : 'Recording not linked'}
                     </div>
                   </div>
-                  <Link href={`/editor/${song.id}`} className="border-2 border-ink px-4 py-2 font-mono text-xs font-bold uppercase hover:bg-ink hover:text-paper">{song.audio_path ? 'Open song' : 'Reattach audio'}</Link>
+                  <Link prefetch={false} href={`/editor/${song.id}`} className="border-2 border-ink px-4 py-2 font-mono text-xs font-bold uppercase hover:bg-ink hover:text-paper">{song.audio_path ? 'Open song' : 'Reattach audio'}</Link>
                   <button
                     onClick={() => downloadLRC(song)}
                     className="bg-ink text-paper px-4 py-2 font-mono text-xs font-bold tracking-widest uppercase hover:bg-blood"

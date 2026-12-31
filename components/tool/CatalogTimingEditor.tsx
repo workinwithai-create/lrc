@@ -2,10 +2,10 @@
 
 import { simpleLrc } from '@/lib/lrc-timing';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { AUDIO_UPLOAD_BUCKET, MAX_AUDIO_BYTES, getAudioMimeType } from '@/lib/audio-storage';
+import { AUDIO_UPLOAD_BUCKET, MAX_AUDIO_BYTES, getAudioMimeType, getSafeAudioExtension } from '@/lib/audio-storage';
 import TimingEditor from './TimingEditor';
 
 export default function CatalogTimingEditor({
@@ -21,6 +21,9 @@ export default function CatalogTimingEditor({
   const [hasAudio, setHasAudio] = useState(hasStoredAudio);
   const [localRecording, setLocalRecording] = useState<File | null>(null);
   const [working, setWorking] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(hasStoredAudio);
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [recordingError, setRecordingError] = useState('');
   const audioUrl = `/api/songs/${songId}/audio`;
 
@@ -69,22 +72,43 @@ export default function CatalogTimingEditor({
     }
   }
 
-  async function loadRecordingForTools() {
-    setWorking(true);
+  useEffect(() => {
+    if (!hasStoredAudio) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(() => {
+      controller.abort();
+      setRecordingError('The recording took too long to load. Retry or choose a local copy in the Workshop.');
+      setLoading(false);
+    }, 45000);
+    setLoading(true);
+    setNeedsLogin(false);
     setRecordingError('');
-    try {
-      const response = await fetch(audioUrl, { cache: 'no-store' });
-      if (!response.ok) throw new Error('Could not open the saved recording');
-      const blob = await response.blob();
-      if (!blob.size || blob.size > MAX_AUDIO_BYTES) throw new Error('Saved recording exceeds editor memory limit.');
-      const name = `${(title || 'song').replace(/[^a-z0-9_-]/gi, '-')}.mp3`;
-      setLocalRecording(new File([blob], name, { type: blob.type || 'audio/mpeg' }));
-    } catch (error) {
-      setRecordingError(error instanceof Error ? error.message : 'Could not load recording');
-    } finally {
-      setWorking(false);
+    async function openRecording() {
+      try {
+        const response = await fetch(audioUrl, { cache: 'no-store', signal });
+        if (response.status === 401 && !signal.aborted) {
+          setNeedsLogin(true);
+          setRecordingError('Sign in again to open the saved recording. Download any lyric edits first.');
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const blob = await response.blob();
+        if (signal.aborted) return;
+        const type = blob.type.split(';')[0];
+        if (!blob.size || blob.size > MAX_AUDIO_BYTES || /^(text\/|application\/json)/.test(type)) throw new Error();
+        const name = (title || 'song').replace(/[^a-z0-9_-]/gi, '-') + '.' + getSafeAudioExtension('', type);
+        setLocalRecording(new File([blob], name, { type }));
+      } catch {
+        if (!signal.aborted) setRecordingError('Could not load the saved audio. Retry or choose a local copy in the Workshop.');
+      } finally {
+        window.clearTimeout(timer);
+        if (!signal.aborted) setLoading(false);
+      }
     }
-  }
+    void openRecording();
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [audioUrl, title, hasStoredAudio, attempt]);
 
   return (
     <main className="max-w-3xl mx-auto px-5 py-10 space-y-6">
@@ -104,16 +128,14 @@ export default function CatalogTimingEditor({
         <h2 className="font-display text-xl uppercase">Your saved song</h2>
         {hasAudio ? (
           <>
-            <p className="text-sm">Recording and editable timed lyrics are linked in your catalog. You can listen and adjust line timing below.</p>
-            {!localRecording && (
-              <button disabled={working} onClick={() => void loadRecordingForTools()} className="border-2 border-ink px-4 py-2 font-mono text-xs font-bold disabled:opacity-50">
-                {working ? 'Loading recording…' : 'Load saved recording into karaoke and creative tools'}
-              </button>
-            )}
+            <p role="status" className="text-sm">{loading ? 'Opening your saved recording…' :
+              localRecording ? 'Audio ready. Open the Workshop below to sing along or make a lyric video.' : 'Your timed lyrics are ready.'}</p>
+            {needsLogin ? <a className="forge-action inline-block" href={'/login?redirect=' + encodeURIComponent('/editor/' + songId)}>Sign in and return to this song</a>
+              : !localRecording && !loading && <button type="button" className="forge-action" onClick={() => setAttempt(n => n + 1)}>Retry saved audio</button>}
           </>
         ) : (
           <>
-            <p className="text-sm">This older LRC has no retained recording. Select the original song to attach it without regenerating lyrics or spending credits.</p>
+            <p className="text-sm">Only the lyrics are saved. Attach the matching song here to keep it in your catalog. On iPhone, tap Choose File and select the audio in Files. This uses no credits.</p>
             <input type="file" accept=".mp3,.m4a,.wav,.flac,.ogg,.aac,.webm,audio/*" disabled={working}
               aria-label="Reattach your original recording"
               onChange={(event) => {
@@ -126,7 +148,7 @@ export default function CatalogTimingEditor({
         )}
         {recordingError && <p role="alert" className="text-sm text-blood">{recordingError}</p>}
       </section>
-      <TimingEditor key={songId} initialLrc={initialLrc} audioFile={localRecording} savedAudioUrl={hasAudio ? audioUrl : null} songId={songId} onLrcChange={setLrc} />
+      <TimingEditor key={songId} initialLrc={initialLrc} audioFile={localRecording} loadingAudio={loading} savedAudioUrl={hasAudio && !loading ? audioUrl : null} songId={songId} onLrcChange={setLrc} />
     </main>
   );
 }

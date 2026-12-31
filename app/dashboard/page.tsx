@@ -5,7 +5,7 @@ import DashboardClient from '@/components/tool/DashboardClient';
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: { payment?: string };
+  searchParams: Promise<{ payment?: string }>;
 }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -31,7 +31,7 @@ export default async function DashboardPage({
       profile={profile}
       songs={songs || []}
       totalCredits={null}
-      paymentSuccess={searchParams.payment === 'success'}
+      paymentSuccess={(await searchParams).payment === 'success'}
     />
   );
 }

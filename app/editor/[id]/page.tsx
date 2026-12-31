@@ -12,7 +12,7 @@ export default async function EditSongPage({
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect('/login?redirect=/dashboard');
+  if (!user) redirect('/login?redirect=' + encodeURIComponent('/editor/' + id));
 
   const { data: song, error } = await supabase
     .from('songs')
@@ -26,6 +26,7 @@ export default async function EditSongPage({
 
   return (
     <CatalogTimingEditor
+      key={song.id}
       songId={song.id}
       title={song.title}
       artist={song.artist}

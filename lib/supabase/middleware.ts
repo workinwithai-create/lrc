@@ -7,7 +7,17 @@ import {
   hasLrcAccess,
   hubLoginUrl,
   normalizeEmail,
+  safeNextPath,
 } from '@/lib/wwa-auth';
+import { hasDuplicateSession, sessionCookieNames } from '@/lib/auth-cookies';
+
+function expireHostCookies(response: NextResponse, names: string[]) {
+  for (const name of new Set(names)) {
+    response.cookies.set(name, '', { path: '/', maxAge: 0 });
+  }
+  response.headers.set('Cache-Control', 'private, no-store');
+  return response;
+}
 
 const PROTECTED_PAGES = ['/dashboard', '/tool', '/editor'];
 const PUBLIC_API_PREFIXES = ['/api/stripe-webhook', '/api/waitlist'];
@@ -21,10 +31,13 @@ function copyCookies(target: NextResponse, source: NextResponse) {
 export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  const header = request.headers.get('cookie');
+  const sharedHost = request.nextUrl.hostname.endsWith('.workinwithai.com');
+  const hubNames = sharedHost ? sessionCookieNames(header, WWA_SUPABASE_URL) : [];
   if (pathname === '/login' || pathname === '/signup') {
-    const next = request.nextUrl.searchParams.get('redirect') || '/dashboard';
+    const next = safeNextPath(request.nextUrl.searchParams.get('redirect'));
     const returnTo = `${LRC_ORIGIN}/auth/wwa-bridge?next=${encodeURIComponent(next)}`;
-    return NextResponse.redirect(hubLoginUrl(returnTo));
+    return expireHostCookies(NextResponse.redirect(hubLoginUrl(returnTo)), hubNames);
   }
 
   if (pathname === '/pricing' || pathname.startsWith('/pricing/')) {
@@ -36,11 +49,27 @@ export async function updateSession(request: NextRequest) {
   const isProtectedApi = isApi && !isPublicApi;
   const isProtectedPage = PROTECTED_PAGES.some((prefix) => pathname.startsWith(prefix));
 
+  // Inspect the raw header before Next collapses duplicate names. Removing
+  // only LRC-host cookies leaves the hub's shared session for the retry.
+  if ((isProtectedPage || pathname === '/auth/wwa-bridge') && request.method === 'GET' &&
+      hasDuplicateSession(hubNames) && !request.nextUrl.searchParams.has('_lrcRetry')) {
+    const retry = request.nextUrl.clone();
+    retry.searchParams.set('_lrcRetry', '1');
+    return expireHostCookies(NextResponse.redirect(retry), hubNames);
+  }
   if (!isProtectedApi && !isProtectedPage) {
     return NextResponse.next({ request });
   }
 
   let response = NextResponse.next({ request });
+  function forwardUpdates(updates: CookieUpdate[]) {
+    for (const { name, value } of updates) {
+      if (value) request.cookies.set(name, value);
+      else request.cookies.delete(name);
+    }
+    // Rebuild the downstream request after refresh, retaining earlier Set-Cookie headers.
+    response = copyCookies(NextResponse.next({ request }), response);
+  }
   const useSharedDomain =
     request.nextUrl.hostname === 'workinwithai.com' ||
     request.nextUrl.hostname.endsWith('.workinwithai.com');
@@ -51,7 +80,7 @@ export async function updateSession(request: NextRequest) {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet: CookieUpdate[]) {
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        forwardUpdates(cookiesToSet);
         cookiesToSet.forEach(({ name, value, options }) => {
           response.cookies.set(
             name,
@@ -88,8 +117,11 @@ export async function updateSession(request: NextRequest) {
         response
       );
     }
-    const returnTo = `${LRC_ORIGIN}${pathname}${request.nextUrl.search}`;
-    return copyCookies(NextResponse.redirect(hubLoginUrl(returnTo)), response);
+    const next = safeNextPath(pathname + request.nextUrl.search);
+    const returnTo = LRC_ORIGIN + '/auth/wwa-bridge?next=' + encodeURIComponent(next);
+    // The hub owns its parent-domain cookies. A stale host-only copy must
+    // never erase the shared login before the browser returns from the hub.
+    return expireHostCookies(NextResponse.redirect(hubLoginUrl(returnTo)), hubNames);
   }
 
   if (!(await hasLrcAccess(wwa, wwaUser))) {
@@ -120,7 +152,7 @@ export async function updateSession(request: NextRequest) {
           return request.cookies.getAll();
         },
         setAll(cookiesToSet: CookieUpdate[]) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+          forwardUpdates(cookiesToSet);
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, options)
           );
@@ -129,10 +161,13 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
+  let expiredLocal = false;
   let lrcUser: Awaited<ReturnType<typeof lrc.auth.getUser>>['data']['user'] = null;
   try {
     const session = await lrc.auth.getUser();
     lrcUser = session.data.user;
+    expiredLocal = session.error?.name === 'AuthSessionMissingError' ||
+      ['refresh_token_not_found', 'refresh_token_already_used', 'session_not_found'].includes(session.error?.code || '');
   } catch (error) {
     console.warn('[LRC auth] Local session expired; restarting secure bridge:', error instanceof Error ? error.message : 'expired session');
   }
@@ -141,6 +176,9 @@ export async function updateSession(request: NextRequest) {
   );
 
   if (!identitiesMatch) {
+    if (expiredLocal) {
+      expireHostCookies(response, sessionCookieNames(header, process.env.NEXT_PUBLIC_SUPABASE_URL!));
+    }
     const bridgePath = `/auth/wwa-bridge?next=${encodeURIComponent(`${pathname}${request.nextUrl.search}`)}`;
     if (isProtectedApi) {
       return copyCookies(

@@ -10,11 +10,12 @@ type Props = {
   initialLrc: string;
   audioFile: File | null;
   songId?: string | null;
+  loadingAudio?: boolean;
   savedAudioUrl?: string | null;
   onLrcChange: (lrc: string) => void;
 };
 
-export default function TimingEditor({ initialLrc, audioFile, songId, savedAudioUrl, onLrcChange }: Props) {
+export default function TimingEditor({ initialLrc, audioFile, songId, savedAudioUrl, loadingAudio, onLrcChange }: Props) {
   const initial = parseLrc(initialLrc);
   const [lines, setLines] = useState<LrcLine[]>(() => initial.lines);
   const [metadata, setMetadata] = useState<string[]>(() => initial.metadata);
@@ -90,11 +91,13 @@ export default function TimingEditor({ initialLrc, audioFile, songId, savedAudio
 
   return (
     <section className="bg-paper border-t-2 border-ink p-3 sm:p-4 space-y-4" aria-label="Lyric timing editor">
-      <HandwrittenPlayer lrc={currentLrc} audioFile={previewFile} />
+
       <details className="border-2 border-ink bg-paper my-5">
-        <summary className="cursor-pointer bg-ink text-paper px-4 py-4 font-display text-xl uppercase">Open creative workshop · Karaoke / Video / Hooks / Timing / Song Map</summary>
-        <FeatureStudio initialLrc={currentLrc} initialAudio={previewFile} />
+        <summary className="cursor-pointer bg-ink text-paper px-4 py-4 font-display text-xl uppercase">Open Workshop · Sing along or make a lyric video</summary>
+        <FeatureStudio initialLrc={currentLrc} initialAudio={previewFile} loadingAudio={loadingAudio}
+          onLocalAudio={!audioFile ? setSelectedAudio : undefined} />
       </details>
+      {!loadingAudio && <HandwrittenPlayer lrc={currentLrc} audioFile={previewFile} onSelectAudio={setSelectedAudio} />}
       <div>
         <h3 className="font-display text-2xl uppercase">Fine-tune timing</h3>
         <p className="font-serif italic text-sm text-mute">
@@ -102,7 +105,7 @@ export default function TimingEditor({ initialLrc, audioFile, songId, savedAudio
           Your original words and section order are preserved.
         </p>
       </div>
-      {!audioFile && !savedAudioUrl && (
+      {!previewFile && !savedAudioUrl && !loadingAudio && (
         <label className="block border border-ink p-3 font-mono text-xs cursor-pointer">
           Load the recording for timing playback (stays on this device)
           <input type="file" accept="audio/*,.mp3,.m4a,.wav,.flac" className="block mt-2 text-xs" onChange={(e) => setSelectedAudio(e.target.files?.[0] ?? null)} />
@@ -120,7 +123,7 @@ export default function TimingEditor({ initialLrc, audioFile, songId, savedAudio
           aria-label="Original recording"
         />
       ) : (
-        <p className="font-mono text-xs text-mute">Audio preview is available immediately after generating. Saved songs can be downloaded without audio.</p>
+        <p className="font-mono text-xs text-mute">{loadingAudio ? 'Opening recording…' : 'Choose the matching song to hear these lyrics in time.'}</p>
       )}
       <div className="font-mono text-xs">Playhead: <strong>{playhead.toFixed(2)}s</strong> · {lines.length} lines</div>
       <div className="max-h-96 overflow-y-auto border border-ink divide-y divide-ink/20">
