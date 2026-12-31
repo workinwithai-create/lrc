@@ -5,6 +5,7 @@ import { serializeLrc, workshopLrc, type LrcDocument } from '@/lib/lrc-timing';
 import { detectHooks, detectSections, lyricLines, type SongSection } from '@/lib/song-features';
 import type { Clip } from '@/lib/hook-audio';
 import Karaoke, { clock } from './Karaoke';
+import KaraokeMixer from './KaraokeMixer';
 import LyricVideoExport from './LyricVideoExport';
 import TimingCoach from './TimingCoach';
 import HookExtractor from './HookExtractor';
@@ -278,6 +279,7 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
           <p className="mt-2 text-sm text-blood">Some lyrics fall after this recording ends. Check that the files match.</p>}
       </div>
 
+      <KaraokeMixer player={player} recording={audio} active={activeTab === "karaoke" && duration > 0 && spoken.length > 0} />
       <div key={session} id={panelId} role="tabpanel" aria-labelledby={panelId + tabIndex}>
         {!showTools ? <p className="text-xs leading-relaxed text-mute">
           {doc.lines.length ? 'This file contains section markers only. Open Map to edit them.' :
