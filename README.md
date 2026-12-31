@@ -1,17 +1,17 @@
 # LRC Forge
 
-A standalone, paid web product for indie artists. Upload a song, get a perfectly synced `.lrc` file powered by OpenAI Whisper. Built with Next.js 14, Supabase, Stripe, and Tailwind CSS.
+A standalone, paid web product for indie artists. Upload a song, get a perfectly synced `.lrc` file powered by OpenAI Whisper. Built with Next.js 16, Supabase, Stripe, and Tailwind CSS.
 
 ---
 
 ## What You're Shipping
 
-- ✅ **Landing page** — pitches the full vision with waitlist signups for future features
+- ✅ **Landing page** — links directly to each workshop tool
 - ✅ **Auth system** — email/password via Supabase
 - ✅ **Paid LRC generation** — $5/mo subscription OR $10 one-time pack
 - ✅ **User dashboard** — song catalog, credit balance, download history
 - ✅ **Stripe integration** — subscriptions + one-time purchases + webhook sync
-- ✅ **Waitlist capture** — 5 future features with email collection
+- ✅ **Creative workshop** — five browser tools sharing one recording and timing file
 - ✅ **Mobile-first design** — works on phone for uploading Suno tracks
 
 ---
@@ -149,17 +149,19 @@ You can offer more generous quotas as volume grows.
 
 ---
 
-## What's NOT built (intentionally)
+## Creative workshop
 
-These are on the roadmap and live as waitlist items:
+Open `/workshop` with a timed LRC and the recording it describes. A saved song can also open the Workshop inside its timing editor. Local imports and exports run in the browser. Download work before leaving the page or replacing a source file.
 
-1. Karaoke Player
-2. Lyric Video Generator
-3. Vocal Timing Coach
-4. Hook Extractor
-5. Song Structure Mapper
+| Feature query | What to try |
+| --- | --- |
+| `?feature=karaoke` | Follow enhanced LRC word cues, change speed and loop a section. Lines without word timestamps use estimated timing. New transcriptions keep word times when a full line aligns. Plain LRC downloads and copy actions omit the extra tags. |
+| `?feature=video` | Set a title, artist, template, reveal and frame. Export a full song or a selected clip. The browser chooses available MP4 or WebM codecs. The screen must stay awake and visible during the real-time render, up to ten minutes. |
+| `?feature=timing` | Import an isolated vocal aligned to the same time origin. Compare sustained rises in level near each cue to lyric timestamps or a user-set tempo grid. Review uncertain matches by ear. Tap practice is separate. |
+| `?feature=snippets` | Audition 15–30 second clips ranked from chorus markers, repeated lyrics and density. Save a stereo or mono WAV or send the selection to Video. |
+| `?feature=structure` | Review tags or boundaries inferred from repeating lines and gaps. Rename, split, move or merge a section. The edits update loops and hook ranking. Download the INK map as JSON. |
 
-Don't build these until paying users ask. Watch the waitlist table in Supabase to see what's most requested.
+Run `npm ci`, `npm test`, `npm run typecheck` and `npm run build` with Node 24. For a playback check at phone width, load matching files and change a section name. Check the new name in the loop selector, audition a hook through its end, then render it and check the picture and sound through the last frame.
 
 ---
 
@@ -195,7 +197,6 @@ Don't build these until paying users ask. Watch the waitlist table in Supabase t
 1. Get auth working (Supabase + Stripe test flow)
 2. Deploy to Vercel
 3. Share the URL with 5 indie artists you know
-4. Watch the waitlist table to see what features they want next
-5. Build the top-voted feature
+4. Check a complete song and hook export on the target browsers
 
 Good luck. This is real software now — treat it like a business.

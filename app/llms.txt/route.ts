@@ -14,11 +14,11 @@ LRC Forge is part of Pipe Dreams Studio by WorkinWithAI (https://workinwithai.co
 
 - Synced lyrics: upload a recording and get a timed .lrc file. Whisper and Deepgram produce the timestamps, and you can correct any line.
 - Handwritten playback: watch each lyric line write itself on notebook paper as the song plays.
-- Lyric Video Generator (beta): animate the lyrics over your recording in a notebook or midnight style, and export MP4 where the browser supports it, or WebM.
-- Karaoke Player (beta): follow timed lines, jump to a phrase and loop a section.
-- Hook Extractor (beta): find the chorus and repeated lines, preview 15 to 30 second moments and download a WAV clip.
-- Song Structure Mapper (beta): mark verse, chorus and bridge sections and export the arrangement.
-- Vocal Timing Practice (beta): tap along and see how early or late each vocal entry is.
+- Lyric Video Generator renders a full song or hook in portrait or landscape. Choose from three styles and export MP4 or WebM depending on browser support.
+- Karaoke Player highlights words using enhanced LRC timestamps or estimates them for line-only files. Change speed or loop a section.
+- Hook Extractor ranks chorus and repeated lines and exports 15–30 second WAV clips or sends them to the video generator.
+- Song Structure Mapper lets you adjust detected boundaries, rename, split and merge sections, then save JSON for INK.
+- Vocal Timing Coach measures entrances in an aligned solo vocal against line cues or a fixed beat grid. Tap practice is also available.
 
 ## Pricing
 

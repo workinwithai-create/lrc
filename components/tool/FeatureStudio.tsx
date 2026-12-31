@@ -1,170 +1,302 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { parseLrc } from '@/lib/lrc-timing';
-import { detectHooks, detectSections, lyricLines, scoreTappedEntries, timedKaraokeLine } from '@/lib/song-features';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { serializeLrc, workshopLrc, type LrcDocument } from '@/lib/lrc-timing';
+import { detectHooks, detectSections, lyricLines, type SongSection } from '@/lib/song-features';
+import type { Clip } from '@/lib/hook-audio';
+import Karaoke, { clock } from './Karaoke';
 import LyricVideoExport from './LyricVideoExport';
+import TimingCoach from './TimingCoach';
+import HookExtractor from './HookExtractor';
+import SongMap from './SongMap';
 
 type Feature = 'karaoke'|'video'|'timing'|'snippets'|'structure';
-type Props = { initialLrc?:string; initialAudio?:File|null; initialTab?:Feature };
-const tabs:{key:Feature;title:string}[]=[
-  {key:'karaoke',title:'Karaoke'}, {key:'video',title:'Lyric video'},
-  {key:'timing',title:'Timing coach'}, {key:'snippets',title:'Hook clips'},
-  {key:'structure',title:'Song map'},
+type Props = { initialLrc?: string; initialAudio?: File | null; initialTab?: Feature };
+const tabs: {key: Feature; title: string; icon: string; hint: string}[] = [
+  { key:'karaoke', title:'Karaoke', icon:'M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0z M5 10v1a7 7 0 1 0 14 0v-1 M12 18v4 M8 22h8',
+    hint:'Sing along word by word. Jump to any line or loop a section.' },
+  { key:'video', title:'Video', icon:'M3 4h18v16H3z M10 9l5 3-5 3z',
+    hint:'Style a lyric video for a full song or a short clip.' },
+  { key:'timing', title:'Timing', icon:'M3 10v4 M7.5 6v12 M12 2v20 M16.5 7v10 M21 10v4',
+    hint:'Measure how early or late you sing each line using a solo vocal take.' },
+  { key:'snippets', title:'Hooks', icon:'M9 6a3 3 0 1 0-6 0 3 3 0 1 0 6 0 M9 18a3 3 0 1 0-6 0 3 3 0 1 0 6 0 M8 8l13 13 M8 16L21 3',
+    hint:'Find repeated phrases and cut a 15–30 second hook for a short video.' },
+  { key:'structure', title:'Map', icon:'M3 5h18v14H3z M8 5v14 M16 5v14',
+    hint:'Find sections, move the boundaries and save an arrangement for INK.' },
 ];
-const clock=(sec:number)=>Math.floor(Math.max(0,sec)/60)+':'+String(Math.floor(Math.max(0,sec)%60)).padStart(2,'0');
-const filename=(x:string)=>x.toLowerCase().replace(/[^a-z0-9-]/g,'-').slice(0,48)||'song';
-function download(blob:Blob,name:string){
-  const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),5000);
+
+function readLyrics(raw: string): LrcDocument & { error?: string } {
+  try {
+    const doc = workshopLrc(raw);
+    if (!raw || doc.lines.length) return doc;
+  } catch (error) {
+    return { lines: [], metadata: [], error: String(error instanceof Error ? error.message : error) };
+  }
+  return { lines: [], metadata: [], error: 'No timestamps found. Choose an LRC with line times like [00:12.50].' };
 }
 
-/** Decode audio on-device and write a real PCM WAV file for 15-30-second hook exports. */
-async function makeWavClip(file:File,start:number,end:number):Promise<Blob>{
-  const context=new AudioContext();
-  try{
-    const decoded=await context.decodeAudioData(await file.arrayBuffer());
-    const a=Math.min(decoded.length,Math.floor(start*decoded.sampleRate));
-    const b=Math.min(decoded.length,Math.floor(end*decoded.sampleRate));
-    if(b<=a)throw new Error('Invalid audio clip range.');
-    const n=b-a,channels=Math.min(2,decoded.numberOfChannels);
-    const buf=new ArrayBuffer(44+n*channels*2),view=new DataView(buf);
-    function put(at:number,text:string){for(let i=0;i<text.length;i++)view.setUint8(at+i,text.charCodeAt(i));}
-    put(0,'RIFF');view.setUint32(4,buf.byteLength-8,true);put(8,'WAVE');put(12,'fmt ');
-    view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,channels,true);
-    view.setUint32(24,decoded.sampleRate,true);view.setUint32(28,decoded.sampleRate*channels*2,true);
-    view.setUint16(32,channels*2,true);view.setUint16(34,16,true);put(36,'data');view.setUint32(40,n*channels*2,true);
-    const streams=Array.from({length:channels},(_,i)=>decoded.getChannelData(i));
-    let pos=44;
-    for(let i=a;i<b;i++)for(let c=0;c<channels;c++){
-      const sample=Math.max(-1,Math.min(1,streams[c][i]));
-      view.setInt16(pos,sample<0?sample*32768:sample*32767,true);pos+=2;
+export default function FeatureStudio({initialLrc='', initialAudio=null, initialTab='karaoke'}: Props) {
+  const [lyrics, setLyrics] = useState({raw: initialLrc, name: ''});
+  const [audio, setAudio] = useState<File | null>(initialAudio);
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [loop, setLoop] = useState<number | null>(null);
+  const [preview, setPreview] = useState<Clip | null>(null);
+  const [videoClip, setVideoClip] = useState<Clip>();
+  const [edits, setEdits] = useState<SongSection[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [session, setSession] = useState(0);
+  const [changing, setChanging] = useState(false);
+  const [rate, setRate] = useState(1);
+  const player = useRef<HTMLAudioElement>(null);
+  const request = useRef(0);
+  const panelId = useId();
+  const tabIndex = tabs.findIndex(t => t.key === activeTab);
+  const doc = useMemo(() => readLyrics(lyrics.raw), [lyrics.raw]);
+  const spoken = useMemo(() => lyricLines(doc.lines), [doc]);
+  const sections = useMemo(() => edits ?? detectSections(doc.lines, duration), [doc, duration, edits]);
+  const hooks = useMemo(() => detectHooks(doc.lines, duration, sections), [doc, duration, sections]);
+  const title = doc.metadata.find(x => /^\[ti:/i.test(x))?.slice(4,-1).trim()
+    || (lyrics.name || audio?.name || '').replace(/\.[^.]+$/, '') || 'My song';
+
+  useEffect(() => { setLyrics({raw: initialLrc, name: ''}); }, [initialLrc]);
+  useEffect(() => { setAudio(initialAudio); }, [initialAudio]);
+  useEffect(() => {
+    const el = player.current!;
+    setDuration(0);
+    if (!audio) return;
+    const url = URL.createObjectURL(audio);
+    el.src = url;
+    return () => {
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+      URL.revokeObjectURL(url);
+    };
+  }, [audio]);
+  useEffect(() => {
+    const el = player.current!;
+    el.pause();
+    if (el.readyState) el.currentTime = 0;
+    el.playbackRate = 1;
+    setRate(1);
+    setTime(0);
+    setLoop(null);
+    setPreview(null);
+    setVideoClip(undefined);
+    setEdits(null);
+    setBusy(false);
+    setChanging(false);
+    setSession(n => n + 1);
+  }, [audio, doc]);
+
+  // Use the media clock for every tool. The native timeupdate event alone is
+  // too infrequent for short words and the end of a bounded preview.
+  useEffect(() => {
+    const el = player.current!;
+    let frame = 0;
+    let last = -1;
+    const section = loop !== null ? sections[loop] : undefined;
+    function update() {
+      if (el.seeking) return;
+      if (preview && (el.currentTime >= preview.end || el.ended)) {
+        el.pause();
+        if (!el.ended) el.currentTime = preview.end;
+        setPreview(null);
+      } else if (section && (el.currentTime >= section.end || el.ended)) {
+        const repeat = el.ended;
+        el.currentTime = section.start;
+        if (repeat) void el.play().catch(() => setError('Press Play to resume the loop.'));
+      }
+      if (el.paused || el.currentTime < last || el.currentTime - last >= .033) {
+        last = el.currentTime;
+        setTime(last);
+      }
     }
-    return new Blob([buf],{type:'audio/wav'});
-  }finally{void context.close();}
-}
+    function tick() {
+      update();
+      if (!el.paused) frame = requestAnimationFrame(tick);
+    }
+    function start() {
+      cancelAnimationFrame(frame);
+      tick();
+    }
+    function onSeek() {
+      setTime(el.currentTime);
+      const range = preview ?? section;
+      if (range && (el.currentTime < range.start - .02 || el.currentTime > range.end + .02)) {
+        setPreview(null);
+        setLoop(null);
+      }
+    }
+    el.addEventListener('play', start);
+    el.addEventListener('seeked', onSeek);
+    el.addEventListener('timeupdate', update);
+    el.addEventListener('ended', update);
+    if (!el.paused) start();
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener('play', start);
+      el.removeEventListener('seeked', onSeek);
+      el.removeEventListener('timeupdate', update);
+      el.removeEventListener('ended', update);
+    };
+  }, [loop, sections, preview]);
 
-export default function FeatureStudio({initialLrc='',initialAudio=null,initialTab='karaoke'}:Props){
-  const [raw,setRaw]=useState(initialLrc);
-  const [audio,setAudio]=useState<File|null>(initialAudio);
-  const [audioUrl,setAudioUrl]=useState('');
-  const [activeTab,setActiveTab]=useState<Feature>(initialTab);
-  const [time,setTime]=useState(0),[duration,setDuration]=useState(0);
-  const [loop,setLoop]=useState<number|null>(null);
-  const [taps,setTaps]=useState<number[]>([]);
-  const [hookIndex,setHookIndex]=useState(0),[clipStart,setClipStart]=useState(0),[clipSeconds,setClipSeconds]=useState(25);
-  const [renamed,setRenamed]=useState<Record<number,string>>({});
-  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false);
-  const player=useRef<HTMLAudioElement>(null);
-  const lrc=useMemo(()=>parseLrc(raw),[raw]);
-  const spoken=useMemo(()=>lyricLines(lrc.lines),[lrc]);
-  const sections=useMemo(()=>detectSections(lrc.lines,duration),[lrc,duration]);
-  const hooks=useMemo(()=>detectHooks(lrc.lines,duration),[lrc,duration]);
-  const current=useMemo(()=>timedKaraokeLine(lrc.lines,time),[lrc,time]);
-  const title=lrc.metadata.find(x=>x.toLowerCase().startsWith('[ti:'))?.slice(4,-1)||'My Song';
+  async function importLyrics(file: File) {
+    const id = ++request.current;
+    if (!file.size || file.size > 512000) { setError('Choose a nonempty .lrc under 500 KB.'); return; }
+    try {
+      const raw = await file.text();
+      if (id !== request.current) return;
+      const parsed = readLyrics(raw);
+      if (parsed.error || !parsed.lines.length) { setError(parsed.error || 'No timed lines found.'); return; }
+      setLyrics({raw, name:file.name});
+      setError('');
+    } catch { if (id === request.current) setError('Could not open that LRC. Try a local copy.'); }
+  }
 
-  useEffect(()=>{setRaw(initialLrc);},[initialLrc]);
-  useEffect(()=>{setAudio(initialAudio);},[initialAudio]);
-  useEffect(()=>{if(!audio){setAudioUrl('');return;}const url=URL.createObjectURL(audio);setAudioUrl(url);return()=>URL.revokeObjectURL(url);},[audio]);
-  useEffect(()=>{setTaps([]);setLoop(null);setRenamed({});},[raw]);
-  useEffect(()=>{const h=hooks[hookIndex];if(!h)return;setClipStart(h.start);setClipSeconds([30,25,20,15].find(n=>n<=h.end-h.start+.01)||15);},[hooks,hookIndex]);
+  function playAt(seconds: number) {
+    const el = player.current!;
+    if (!duration) return;
+    el.currentTime = Math.max(0, Math.min(duration, seconds));
+    setTime(el.currentTime);
+    void el.play().catch(e => { if (e.name !== 'AbortError') setError('Press Play to start the recording.'); });
+  }
 
-  function seek(at:number){const el=player.current;if(!el)return;el.currentTime=Math.max(0,at);setTime(el.currentTime);void el.play().catch(()=>setStatus('Tap Play in the audio player to begin.'));}
-  function onTick(){
-    const el=player.current;if(!el)return;const at=el.currentTime;setTime(at);
-    const s=loop!==null?sections[loop]:undefined;
-    if(s&&at>=s.end-.05){el.currentTime=s.start;setTime(s.start);}
+  function seek(seconds: number) {
+    setLoop(null);
+    setPreview(null);
+    playAt(seconds);
   }
-  async function saveHook(){
-    if(!audio)return;setBusy(true);setStatus('Rendering WAV clip from your recording…');
-    try{
-      const clip=await makeWavClip(audio,clipStart,clipStart+clipSeconds);
-      download(clip,filename(title)+'-hook-'+Math.round(clipStart)+'.wav');
-      setStatus('WAV hook clip downloaded.');
-    }catch(err){setStatus(err instanceof Error?err.message:'Could not export hook.');}
-    finally{setBusy(false);}
+
+  function switchTab(key: Feature) {
+    if (busy || key === activeTab) return;
+    player.current?.pause();
+    setActiveTab(key);
+    setChanging(false);
+    setLoop(null);
+    setPreview(null);
+    setRate(1);
+    if (player.current) player.current.playbackRate = 1;
   }
-  function saveMap(){
-    const data={title,source:'LRC Forge',sections:sections.map((s,i)=>({label:renamed[i]||s.label,start:s.start,end:s.end,lyrics:s.lines.map(l=>l.text)}))};
-    download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),filename(title)+'-song-map.json');setStatus('Arrangement map downloaded.');
+
+  function download(blob: Blob, suffix: string) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = (title.toLowerCase().replace(/[^\p{L}\p{N}-]+/gu, '-').slice(0, 60) || 'song') + suffix;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
-  const result=scoreTappedEntries(spoken.map(w=>w.seconds),taps);
-  return <section className="forge-workshop" id="forge-workshop">
+
+  const loaded = !!duration && !!doc.lines.length;
+  const showTools = spoken.length > 0 || (activeTab === 'structure' && sections.length > 0);
+  return <section className="forge-workshop" id="forge-workshop" aria-label="Creative workshop">
     <div className="forge-workshop-head">
       <p className="font-mono text-xs text-gold tracking-widest uppercase">LRC Forge · Creative workshop</p>
-      <h2 className="font-display uppercase text-4xl sm:text-5xl mt-2">Beyond the LRC</h2>
-      <p className="font-serif italic text-lg mt-2 opacity-80">Karaoke, lyric videos, entry timing, hook clips and song structure, all from the same lyrics.</p>
+      <div className="flex items-center justify-between gap-3 mt-2">
+        <h2 className={'font-display uppercase ' + (loaded ? 'text-2xl sm:text-4xl truncate' : 'text-4xl sm:text-5xl')}>
+          {doc.lines.length ? title : 'One song, five tools'}
+        </h2>
+        {loaded && <button type="button" className="border border-paper/50 px-3 py-2 text-xs shrink-0 min-h-11"
+          aria-expanded={changing} onClick={() => setChanging(!changing)} disabled={busy}>{changing ? 'Hide files' : 'Files'}</button>}
+      </div>
+      {!loaded && <p className="font-serif italic text-xl mt-2 opacity-90">{tabs[tabIndex].hint}</p>}
     </div>
-    <div className="border-2 border-ink p-4 sm:p-6 bg-paper space-y-4">
-      {!initialLrc&&<label className="block">
-        <span className="font-mono text-xs font-bold">01 · Choose a timed .lrc file</span>
-        <input type="file" accept=".lrc,text/plain" className="block w-full p-3 mt-2 border-2 border-ink" onChange={async e=>{const f=e.currentTarget.files?.[0];if(f){if(f.size>512000){setStatus('LRC must be under 500 KB.');return;}setRaw(await f.text());setStatus('');}}}/>
-      </label>}
-      <label className="block">
-        <span className="font-mono text-xs font-bold">{initialLrc?'Recording':'02 · Choose the original audio'} · private to this browser</span>
-        <input type="file" accept=".mp3,.m4a,.wav,.aac,.flac,.ogg,.webm,audio/*" className="block w-full p-3 mt-2 border-2 border-ink" onChange={e=>{setAudio(e.currentTarget.files?.[0]||null);setLoop(null);setTime(0);}}/>
-      </label>
-      {audio&&<p className="text-xs text-mute break-all">Loaded: {audio.name}</p>}
-      {!spoken.length&&<div className="p-3 border-l-4 border-gold bg-gold/10 text-sm">Generate a timed LRC in the main studio first, or import your existing .lrc above. A recording alone does not contain lyric timestamps.</div>}
-      <audio ref={player} src={audioUrl||undefined} controls preload="metadata" className="w-full" aria-label="Workshop audio" onTimeUpdate={onTick} onSeeked={onTick} onLoadedMetadata={e=>setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)}/>
-      <p className="font-mono text-xs text-mute">{clock(time)} / {clock(duration)} · {spoken.length} timed lines · {sections.length} sections</p>
-      <div role="tablist" aria-label="LRC tools" className="forge-tabs">
-        {tabs.map(t=><button key={t.key} role="tab" aria-selected={activeTab===t.key} className={activeTab===t.key?'forge-tab-selected':''} onClick={()=>{player.current?.pause();setActiveTab(t.key);setLoop(null);setStatus('');}}>{t.title}</button>)}
+    <div role="tablist" aria-label="Song tools" className="forge-tabs">
+      {tabs.map((t,i) => <button type="button" key={t.key} role="tab" aria-selected={i === tabIndex}
+        tabIndex={i === tabIndex ? 0 : -1} disabled={busy} id={panelId + i} aria-controls={panelId}
+        onKeyDown={e => {
+          const dest = { ArrowRight:(i+1)%5, ArrowLeft:(i+4)%5, Home:0, End:4 }[e.key];
+          if (dest === undefined) return;
+          e.preventDefault();
+          switchTab(tabs[dest].key);
+          document.getElementById(panelId + dest)?.focus();
+        }}
+        className={i === tabIndex ? 'forge-tab-selected' : ''} onClick={() => switchTab(t.key)}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={t.icon}/></svg>
+        {t.title}
+      </button>)}
+    </div>
+    <div className="border-2 border-t-0 border-ink p-3 sm:p-6 bg-paper space-y-4">
+      <div className={(loaded && !changing ? 'hidden' : 'grid') + ' gap-2 ' + (!initialLrc ? 'sm:grid-cols-2' : '')}>
+        {!initialLrc && <label className="forge-input">
+          <span>{lyrics.name ? 'Change timed lyrics' : '01 · Choose timed lyrics'}</span>
+          <span>{lyrics.name || '.lrc or timed text'}</span>
+          <input className="sr-only" aria-label="Choose timed lyrics" type="file" accept=".lrc,.txt,text/plain" disabled={busy}
+            onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importLyrics(f); }}/>
+        </label>}
+        <label className="forge-input">
+          <span>{audio ? 'Change recording' : (initialLrc ? '' : '02 · ') + 'Choose recording'}</span>
+          <span>{audio?.name || 'MP3, M4A, WAV or FLAC'}</span>
+          <input className="sr-only" type="file" aria-label="Choose workshop recording" disabled={busy}
+            accept=".mp3,.m4a,.wav,.aac,.flac,.ogg,.webm,audio/*"
+            onChange={e => {
+              const f = e.target.files?.[0]; e.target.value = '';
+              if (!f) return;
+              if (!f.size) { setError('The selected recording is empty.'); return; }
+              setError('');
+              setRate(1);
+              setAudio(f);
+            }}/>
+        </label>
+      </div>
+      {(error || doc.error) && <p role="alert" className="text-sm text-blood">{error || doc.error}</p>}
+      <div hidden={!audio}>
+        <audio ref={player} controls={!busy} preload="metadata" className="w-full block" aria-label="Workshop audio"
+          onLoadedMetadata={e => {
+            const seconds = e.currentTarget.duration;
+            if (Number.isFinite(seconds) && seconds > 0) setDuration(seconds);
+            else setError('Could not read the recording length. Try a WAV or MP3.');
+          }}
+          onError={e => {
+            if (e.currentTarget.hasAttribute('src')) {
+              setDuration(0);
+              setError('Could not play this recording. Choose a supported audio file.');
+            }
+          }}/>
+        <div className="flex items-center flex-wrap justify-between gap-2 mt-2 text-[11px] text-mute">
+          <span><span className="hidden sm:inline">{clock(time)} / {clock(duration)} · </span>{spoken.length} lines · {sections.length} sections</span>
+          {activeTab === 'karaoke' && <label>Speed
+            <select className="bg-paper border border-ink/40 p-2 ml-2" value={rate}
+              onChange={e => { const speed = Number(e.target.value); player.current!.playbackRate = speed; setRate(speed); }}>
+              {[.5,.75,.9,1,1.1,1.25].map(n => <option value={n} key={n}>{n}×</option>)}
+            </select>
+          </label>}
+        </div>
+        {!!duration && spoken.at(-1) && spoken.at(-1)!.seconds > duration &&
+          <p className="mt-2 text-sm text-blood">Some lyrics fall after this recording ends. Check that the files match.</p>}
       </div>
 
-      {activeTab==='karaoke'&&<div role="tabpanel" className="space-y-4">
-        <div className="forge-panel-heading"><h3>Karaoke player</h3><p>Follow timed lines, jump to a phrase, and loop verses or choruses. Highlight progression is estimated within each line; LRC itself does not provide exact word timestamps.</p></div>
-        <div className="forge-karaoke-stage">
-          {current?<>
-            <div className="forge-karaoke-secondary">{spoken[current.index-1]?.text||'♪'}</div>
-            <div className="forge-karaoke-current"><span className="forge-karaoke-highlight" style={{width:Math.round(current.fraction*100)+'%'}}/><span className="relative z-10">{current.text}</span></div>
-            <div className="forge-karaoke-secondary">{spoken[current.index+1]?.text||'♪'}</div>
-          </>:<p className="text-center">Play a recording to follow the lyrics</p>}
-        </div>
-        <label className="block font-mono text-xs">Loop a section
-          <select className="w-full block border-2 border-ink bg-paper p-3 mt-1" value={loop===null?'':String(loop)} onChange={e=>{const index=e.target.value===''?null:Number(e.target.value);setLoop(index);if(index!==null)seek(sections[index].start);}}>
-            <option value="">Full song</option>
-            {sections.map((s,i)=><option key={i} value={String(i)}>{s.label} · {clock(s.start)}–{clock(s.end)}</option>)}
-          </select>
-        </label>
-        <div className="max-h-48 overflow-auto divide-y divide-ink/10 border border-ink/20">
-          {spoken.map((line,i)=><button type="button" key={i} onClick={()=>seek(line.seconds)} className={'block w-full p-2 text-sm text-left '+(i===current?.index?'bg-gold/25 font-bold':'')}>{clock(line.seconds)} · {line.text}</button>)}
-        </div>
-      </div>}
-      {activeTab==='video'&&<div role="tabpanel"><LyricVideoExport lines={lrc.lines} audioFile={audio} title={title} playbackTime={time}/></div>}
-      {activeTab==='timing'&&<div role="tabpanel" className="space-y-4">
-        <div className="forge-panel-heading"><h3>Vocal timing practice</h3><p>Listen to your vocal take and tap as each line begins; see how early or late each tap was against the LRC. This is a manual onset practice tool, not automatic vocal recognition or pitch coaching.</p></div>
-        <div className="forge-timing-target"><div className="font-mono text-xs opacity-60">NEXT LINE {taps.length+1} / {spoken.length}</div><div className="font-serif italic text-3xl my-4">{spoken[taps.length]?.text||'Practice complete'}</div><div className="font-mono text-xs">Expected at {spoken[taps.length]?clock(spoken[taps.length].seconds):'—'}</div></div>
-        <div className="flex flex-wrap gap-3">
-          <button disabled={!audio||taps.length>=spoken.length} className="px-5 py-3 bg-blood text-paper font-display text-xl uppercase disabled:opacity-40" onClick={()=>{if(player.current)setTaps(x=>[...x,player.current!.currentTime]);}}>Tap lyric entry</button>
-          <button className="px-4 py-3 border-2 border-ink font-mono text-xs" onClick={()=>{setTaps([]);if(spoken.length)seek(spoken[0].seconds);}}>Restart</button>
-        </div>
-        {!!result.length&&<div className="border border-ink divide-y divide-ink/20 max-h-48 overflow-auto">
-          {result.slice(-12).map((r,i)=><div key={i} className="flex justify-between p-2 font-mono text-xs"><span>{r.verdict}</span><strong>{r.difference>0?'+':''}{r.difference.toFixed(2)}s</strong></div>)}
-          <p className="p-2 font-mono text-xs font-bold">Average deviation: {(result.reduce((sum,r)=>sum+Math.abs(r.difference),0)/result.length).toFixed(2)}s</p>
-        </div>}
-      </div>}
-      {activeTab==='snippets'&&<div role="tabpanel" className="space-y-4">
-        <div className="forge-panel-heading"><h3>Hook extractor</h3><p>Chorus labels and repeated lines suggest strong 15–30-second moments. Adjust the clip and download an actual WAV. This is a lyrics-based ranking, not an audio-based hit predictor.</p></div>
-        {hooks.map((h,i)=><button key={i} className={'w-full block text-left p-3 border-2 '+(hookIndex===i?'border-blood bg-gold/10':'border-ink/20')} onClick={()=>{setHookIndex(i);seek(h.start);}}><strong className="font-display text-lg uppercase">{h.label}</strong><span className="font-mono text-xs ml-3">{clock(h.start)}–{clock(h.end)}</span><p className="font-serif italic">{h.excerpt}</p></button>)}
-        {!hooks.length&&<p className="text-sm">Not enough lyrics to suggest a hook.</p>}
-        <div className="grid grid-cols-2 gap-3">
-          <label className="font-mono text-xs">Start · seconds<input type="number" className="w-full block mt-1 border-2 border-ink p-3" step=".1" min={0} value={clipStart} onChange={e=>setClipStart(Math.max(0,Number(e.target.value)))}/></label>
-          <label className="font-mono text-xs">Duration<select className="w-full block mt-1 border-2 border-ink p-3" value={clipSeconds} onChange={e=>setClipSeconds(Number(e.target.value))}><option value={15}>15 seconds</option><option value={20}>20 seconds</option><option value={25}>25 seconds</option><option value={30}>30 seconds</option></select></label>
-        </div>
-        <div className="flex flex-wrap gap-3"><button disabled={!audio} onClick={()=>seek(clipStart)} className="border-2 border-ink px-4 py-3 text-sm disabled:opacity-40">Preview clip ▶</button><button disabled={!audio||busy} onClick={()=>void saveHook()} className="bg-blood text-paper px-4 py-3 text-sm disabled:opacity-40">{busy?'Exporting…':'Download WAV clip'}</button></div>
-      </div>}
-      {activeTab==='structure'&&<div role="tabpanel" className="space-y-4">
-        <div className="forge-panel-heading"><h3>Song structure mapper</h3><p>Automatically detects section tags and lyric gaps, and recognizes repeated refrains. Correct the labels and export a timestamped JSON arrangement for INK.</p></div>
-        {sections.map((s,i)=><div key={i} className="p-3 border-2 border-ink/20">
-          <div className="flex gap-2 items-center flex-wrap"><input aria-label={'Section '+(i+1)+' name'} className="flex-1 min-w-36 font-display text-xl uppercase border-b-2 border-ink bg-paper" value={renamed[i]??s.label} onChange={e=>setRenamed(x=>({...x,[i]:e.target.value}))}/><button className="border border-ink p-2 text-xs font-mono" onClick={()=>seek(s.start)}>{clock(s.start)}–{clock(s.end)} ▶</button></div>
-          <p className="font-serif italic text-sm mt-2">{s.lines.slice(0,3).map(l=>l.text).join(' / ')}</p>
-        </div>)}
-        {!sections.length&&<p className="text-sm">Load timed lyrics to detect structure.</p>}
-        <button disabled={!sections.length} onClick={saveMap} className="bg-ink text-paper font-mono text-xs p-3 disabled:opacity-40">Download INK song map (JSON)</button>
-      </div>}
-      {status&&<p role="status" className="p-3 bg-gold/15 border-l-4 border-blood font-mono text-sm">{status}</p>}
-      <p className="font-mono text-xs text-mute">Audio stays on your device. The .lrc supplies line timestamps; precise per-word analysis requires additional alignment.</p>
+      <div key={session} id={panelId} role="tabpanel" aria-labelledby={panelId + tabIndex}>
+        {!showTools ? <p className="text-xs leading-relaxed text-mute">
+          {doc.lines.length ? 'This file contains section markers only. Open Map to edit them.' :
+            'Start with timed lyrics from your files or generate them in the studio. Switch tools here without loading the song again.'}
+        </p> : <>
+          {activeTab === 'karaoke' && <Karaoke lines={spoken} sections={sections} time={time} duration={duration}
+            loop={loop} seek={seek} onLoop={i => { setLoop(i); if (i !== null) playAt(sections[i].start); }}
+            download={() => download(new Blob([serializeLrc(doc)],{type:'text/plain;charset=utf-8'}),'-enhanced.lrc')}/>}
+          <div hidden={activeTab !== 'video'}>
+            <LyricVideoExport active={activeTab === 'video'} player={player} lines={doc.lines} audioFile={audio} title={title} playbackTime={activeTab === 'video' ? time : 0}
+              clip={videoClip} onBusyChange={rendering => { if (rendering) player.current?.pause(); setBusy(rendering); }}/>
+          </div>
+          <TimingCoach lines={spoken} audioFile={audio} time={time} player={player} active={activeTab === 'timing'} seek={seek}/>
+          <HookExtractor hooks={hooks} file={audio} duration={duration} active={activeTab === 'snippets'}
+            previewing={!!preview} preview={range => { setPreview(range); if (range) playAt(range.start); else player.current?.pause(); }}
+            openVideo={range => {
+              setVideoClip(range);
+              switchTab('video');
+              player.current!.currentTime = range.start;
+              setTime(range.start);
+            }} busy={busy} onBusyChange={setBusy} download={download}/>
+          {activeTab === 'structure' && <SongMap sections={sections} onChange={setEdits} lines={doc.lines}
+            title={title} time={time} seek={seek} hasAudio={!!duration}/>}
+        </>}
+      </div>
     </div>
   </section>;
 }

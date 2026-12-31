@@ -1,5 +1,7 @@
 'use client';
 
+import { simpleLrc } from '@/lib/lrc-timing';
+
 import Link from 'next/link';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -34,7 +36,7 @@ export default function DashboardClient({
   }
 
   function downloadLRC(song: any) {
-    const blob = new Blob([song.lrc_content], { type: 'text/plain' });
+    const blob = new Blob([simpleLrc(song.lrc_content)], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
