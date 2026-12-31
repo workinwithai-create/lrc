@@ -33,8 +33,10 @@ function parseLine(seconds: number, raw: string): LrcLine {
   return { seconds, text, cues };
 }
 
-function shiftLine(line: LrcLine, seconds: number): LrcLine {
-  const delta = seconds - line.seconds;
+function shiftLine(line: LrcLine, targetSeconds: number): LrcLine {
+  // Absolute word cues need the full shift even when the line moves before zero.
+  const delta = targetSeconds - line.seconds;
+  const seconds = Math.max(0, targetSeconds);
   return line.cues ? { ...line, seconds, cues: line.cues.map(c => ({
     ...c, seconds: Math.max(0, Math.round((c.seconds + delta) * 1000) / 1000),
   })) } : { ...line, seconds };
@@ -83,7 +85,7 @@ export function workshopLrc(input: string): LrcDocument {
   const shift = offset ? Number(offset.slice(8, -1)) / 1000 : 0;
   if (Number.isFinite(shift) && shift) {
     doc.metadata = doc.metadata.filter(x => !/^\[offset:/i.test(x));
-    doc.lines = doc.lines.map(line => shiftLine(line, Math.max(0, line.seconds - shift)));
+    doc.lines = doc.lines.map(line => shiftLine(line, line.seconds - shift));
   }
   doc.lines.sort((a, b) => a.seconds - b.seconds);
   return doc;

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { karaokeCues, parseLrc, retimeLine, serializeLrc, simpleLrc, withWordTimes, workshopLrc } from './lrc-timing.ts';
 import { clipInBounds, wavClip } from './hook-audio.ts';
+import { getWritingInterval } from './handwriting-timing.ts';
 
 describe('Workshop lyrics', () => {
   it('keeps word times, punctuation and a phrase end across save and retime', () => {
@@ -26,6 +27,30 @@ describe('Workshop lyrics', () => {
     const doc = workshopLrc('[offset:+200]\n[Chorus]\n[00:02][00:12]Count two\n[00:06]Count three');
     assert.deepEqual(doc.lines.map(l => [l.seconds,l.text]), [[1.8,'[Chorus]'],[1.8,'Count two'],[5.8,'Count three'],[11.8,'Count two']]);
     assert.throws(() => workshopLrc('[00:02]'.repeat(5010)+'Test'));
+  });
+  it('applies the full offset to each word and phrase end when the line crosses zero', () => {
+    const doc = workshopLrc('[ti:Test]\n[offset:+750]\n[00:00.25]<00:00.30>One, <00:01.20>two!<00:01.90>\n[00:02.75]Next');
+    const [first, next] = doc.lines;
+    assert.deepEqual(doc.metadata, ['[ti:Test]']);
+    assert.equal(first.seconds, 0);
+    assert.deepEqual(karaokeCues(first, next.seconds), [
+      { seconds: 0, text: 'One, ' },
+      { seconds: 0.45, text: 'two!' },
+      { seconds: 1.15, text: '' },
+    ]);
+    assert.equal(getWritingInterval(doc.lines, 0, -0.3).start, 0);
+    assert.equal(getWritingInterval(doc.lines, 1, -0.3).start, 1.7);
+    assert.deepEqual(workshopLrc(serializeLrc(doc)), doc);
+  });
+  it('shifts delayed first words even if the line already starts at zero', () => {
+    const [line] = workshopLrc('[offset:375]\n[00:00]<00:00.501>Wait<00:00.999>').lines;
+    assert.equal(line.seconds, 0);
+    assert.deepEqual(line.cues?.map(c => c.seconds), [0.126, 0.624]);
+  });
+  it('delays both the line and its absolute cues for a negative offset', () => {
+    const [line] = workshopLrc('[offset:-250]\n[00:00.50]<00:00.60>Go<00:01.10>').lines;
+    assert.equal(line.seconds, 0.75);
+    assert.deepEqual(line.cues?.map(c => c.seconds), [0.85, 1.35]);
   });
   it('estimates missing cues inside the line and clears the last word before long gaps', () => {
     const cues = karaokeCues({seconds:5,text:'One two three'}, 30);
