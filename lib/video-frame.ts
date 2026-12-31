@@ -1,5 +1,5 @@
 import { getWritingInterval, handwritingFraction } from './handwriting-timing';
-import type { LrcLine } from './lrc-timing';
+import { sungGlyphs, type LrcLine } from './lrc-timing';
 
 export type VideoStyle = {
   template: 'paper' | 'midnight' | 'poster';
@@ -7,6 +7,7 @@ export type VideoStyle = {
   artist: string;
   lead: number;
   writing: boolean;
+  karaoke?: boolean;
 };
 
 const palettes = {
@@ -54,7 +55,7 @@ export function paintVideoFrame(canvas: HTMLCanvasElement, lines: LrcLine[], at:
     ctx.strokeRect(24, 24, w - 48, h - 48);
   }
   // The signed offset determines both cue selection and handwriting start.
-  const i = lines.findLastIndex(l => l.seconds + lead <= at);
+  const i = lines.findLastIndex(l => l.seconds + lead <= at + 1e-9);
   const line = lines[i];
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -85,6 +86,10 @@ export function paintVideoFrame(canvas: HTMLCanvasElement, lines: LrcLine[], at:
   }
   const interval = getWritingInterval(lines, i, lead, 1.1);
   const fraction = line && writing ? handwritingFraction(at, interval.start, interval.duration) : 1;
+  // Use the same cue boundaries as the live stage. Count non-whitespace
+  // glyphs so a line break or a timestamp inside a word never shifts the fill.
+  let highlighted = style.karaoke && line
+    ? sungGlyphs(line, lines[i+1]?.seconds ?? Infinity, at, lead, template === 'poster') : 0;
   const letters = rows.map(row => Array.from(row));
   let remaining = Math.ceil(fraction * letters.reduce((n, row) => n + row.length, 0));
   const spacing = Math.min(size * 1.15, h * .34 / rows.length);
@@ -98,6 +103,15 @@ export function paintVideoFrame(canvas: HTMLCanvasElement, lines: LrcLine[], at:
     ctx.translate((w - width * scale) / 2, h / 2 + (j - (rows.length - 1) / 2) * spacing);
     ctx.scale(scale, 1);
     ctx.fillText(visible, 0, 0);
+    if (highlighted > 0) {
+      let until = 0;
+      while (until < letters[j].length && highlighted > 0) {
+        if (letters[j][until] !== ' ') highlighted--;
+        until++;
+      }
+      ctx.fillStyle = accent;
+      ctx.fillText(letters[j].slice(0,until).join(''),0,0);
+    }
     remaining -= letters[j].length;
     if (remaining <= 0 && fraction < 1) {
       ctx.fillStyle = accent;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { parseLrc, retimeLine, serializeLrc, type LrcLine } from '@/lib/lrc-timing';
+import { workshopLrc, retimeLine, serializeLrc, type LrcLine } from '@/lib/lrc-timing';
 import { isPossibleGeneratorCredit, moveCreditToMetadata } from '@/lib/lrc-credits';
 import HandwrittenPlayer from './HandwrittenPlayer';
 import FeatureStudio from './FeatureStudio';
@@ -16,13 +16,13 @@ type Props = {
 };
 
 export default function TimingEditor({ initialLrc, audioFile, songId, savedAudioUrl, loadingAudio, onLrcChange }: Props) {
-  const initial = parseLrc(initialLrc);
+  const [initial] = useState(() => workshopLrc(initialLrc));
   const [lines, setLines] = useState<LrcLine[]>(() => initial.lines);
   const [metadata, setMetadata] = useState<string[]>(() => initial.metadata);
-  const [savedLrc, setSavedLrc] = useState(initialLrc);
+  const [savedLrc, setSavedLrc] = useState(() => serializeLrc(initial));
   const [audioUrl, setAudioUrl] = useState('');
   const [selectedAudio, setSelectedAudio] = useState<File | null>(null);
-  const previewFile = audioFile ?? selectedAudio;
+  const previewFile = selectedAudio ?? audioFile;
   const [playhead, setPlayhead] = useState(0);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
@@ -90,14 +90,21 @@ export default function TimingEditor({ initialLrc, audioFile, songId, savedAudio
     line.seconds <= playhead + 0.01 ? index : last, -1);
 
   return (
-    <section className="bg-paper border-t-2 border-ink p-3 sm:p-4 space-y-4" aria-label="Lyric timing editor">
+    <section className="bg-paper border-t-2 border-ink p-3 sm:p-4 space-y-4" aria-label="Lyric timing editor"
+      onPlayCapture={event => {
+        // Handwriting, the editor and Workshop are three views of one recording.
+        for (const media of event.currentTarget.querySelectorAll('audio,video')) {
+          if (media !== event.target) (media as HTMLMediaElement).pause();
+        }
+      }}>
 
+      {selectedAudio && (savedAudioUrl || audioFile) && <button type="button" className="forge-action" onClick={() => setSelectedAudio(null)}>Return to original recording</button>}
       <details className="border-2 border-ink bg-paper my-5">
         <summary className="cursor-pointer bg-ink text-paper px-4 py-4 font-display text-xl uppercase">Open Workshop · Sing along or make a lyric video</summary>
         <FeatureStudio initialLrc={currentLrc} initialAudio={previewFile} loadingAudio={loadingAudio}
-          onLocalAudio={!audioFile ? setSelectedAudio : undefined} />
+          streamUrl={savedAudioUrl} onLocalAudio={setSelectedAudio} />
       </details>
-      {!loadingAudio && <HandwrittenPlayer lrc={currentLrc} audioFile={previewFile} onSelectAudio={setSelectedAudio} />}
+      {!loadingAudio && <HandwrittenPlayer lrc={currentLrc} audioFile={previewFile} streamUrl={savedAudioUrl} onSelectAudio={setSelectedAudio} />}
       <div>
         <h3 className="font-display text-2xl uppercase">Fine-tune timing</h3>
         <p className="font-serif italic text-sm text-mute">

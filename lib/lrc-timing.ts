@@ -151,3 +151,14 @@ export function karaokeCues(line: LrcLine, next: number): WordCue[] {
   });
   return [...timed, { seconds: line.seconds + window, text: '' }];
 }
+
+/** Count printable cue positions independently of canvas wrapping. */
+export function sungGlyphs(line: LrcLine, next: number, at: number, lead: number, uppercase = false) {
+  let count = 0;
+  for (const cue of karaokeCues(line, next)) {
+    if (cue.seconds + lead > at + 1e-9) break;
+    const part = uppercase ? cue.text.toUpperCase() : cue.text;
+    count += Array.from(part.replace(/\s/g,'')).length;
+  }
+  return count;
+}

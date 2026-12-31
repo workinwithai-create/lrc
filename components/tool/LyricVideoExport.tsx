@@ -28,8 +28,8 @@ export default function LyricVideoExport({
   const job = useRef<AbortController | null>(null);
   const [template, setTemplate] = useState<VideoStyle['template']>('paper');
   const [wide, setWide] = useState(false);
-  const [lead, setLead] = useState(-.3);
-  const [writing, setWriting] = useState(true);
+  const [lead, setLead] = useState(0);
+  const [reveal, setReveal] = useState('pen');
   const [heading, setHeading] = useState(title);
   const [artist, setArtist] = useState('');
   const [useClip, setUseClip] = useState(!!clip);
@@ -42,8 +42,8 @@ export default function LyricVideoExport({
 
   const lyrics = useMemo(() => lyricLines(lines).sort((a, b) => a.seconds - b.seconds), [lines]);
   const style = useMemo(() => ({
-    template, lead, writing, title: heading.trim() || title, artist: artist.trim(),
-  }), [template, lead, writing, heading, title, artist]);
+    template, lead, writing: reveal === 'pen', karaoke: reveal === 'karaoke', title: heading.trim() || title, artist: artist.trim(),
+  }), [template, lead, reveal, heading, title, artist]);
   const range = useClip ? clip : undefined;
   const previewTime = range && (playbackTime < range.start || playbackTime >= range.end)
     ? range.start : playbackTime;
@@ -172,9 +172,10 @@ export default function LyricVideoExport({
           </select>
         </label>
         <label>Reveal
-          <select className={field} value={writing ? 'pen' : 'line'} onChange={e => setWriting(e.target.value === 'pen')}>
+          <select className={field} value={reveal} onChange={e => setReveal(e.target.value)}>
             <option value="pen">Handwriting</option>
             <option value="line">Whole line</option>
+            <option value="karaoke">Karaoke highlights</option>
           </select>
         </label>
         <label>Lyric offset
@@ -192,6 +193,7 @@ export default function LyricVideoExport({
         </label>}
       </fieldset>
     </div>
+    {reveal === 'karaoke' && <p className="text-xs">Follows word timestamps when available. Word timing is estimated for lines without them.</p>}
     <div className="flex items-center flex-wrap gap-3">
       {busy ? <>
         <button type="button" className="border-2 border-ink p-3 font-bold text-sm" onClick={() => job.current?.abort()}>Cancel render</button>
@@ -207,7 +209,7 @@ export default function LyricVideoExport({
       ? <p role="status">Video recording is unavailable here. Try a recent version of Chrome or Safari.</p>
       : <p className="text-xs text-mute leading-relaxed">
         {mime && !formats?.some(f => f.startsWith('video/mp4')) && 'This browser offers WebM only. '}
-        Audio plays during export. Keep this tab visible and the screen awake for the entire render.
+        Some browsers play audio during export. Keep this tab visible and the screen awake for the entire render.
       </p>}
     {error && <p role="alert" className="border-l-4 border-blood bg-gold/15 p-3 text-sm">{error}</p>}
     {result && <div className="p-3 border-2 border-ink space-y-3">

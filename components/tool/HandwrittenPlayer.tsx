@@ -1,10 +1,10 @@
 'use client';
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { parseLrc } from '@/lib/lrc-timing';
+import { workshopLrc } from '@/lib/lrc-timing';
 import { getWritingInterval, handwritingFraction, writingOffsetLabel } from '@/lib/handwriting-timing';
 
-type Props = { onSelectAudio: (file: File) => void; lrc: string; audioFile?: File | null; title?: string; artist?: string };
+type Props = { onSelectAudio: (file: File) => void; lrc: string; audioFile?: File | null; streamUrl?: string | null; title?: string; artist?: string };
 
 const MAX_VISIBLE = 350;
 const DEFAULT_OFFSET = 0;
@@ -41,8 +41,8 @@ const LetterStrokes = memo(function LetterStrokes({ text, visible, active }: { t
 });
 
 /** Audio-driven handwriting animation: playback time is the only clock, so seeking and pausing remain exact. */
-export default function HandwrittenPlayer({ lrc, audioFile, title, artist, onSelectAudio }: Props) {
-  const parsed = useMemo(() => parseLrc(lrc), [lrc]);
+export default function HandwrittenPlayer({ lrc, audioFile, streamUrl, title, artist, onSelectAudio }: Props) {
+  const parsed = useMemo(() => workshopLrc(lrc), [lrc]);
   const lines = useMemo(() => parsed.lines.slice(0, MAX_VISIBLE), [parsed]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [playhead, setPlayhead] = useState(0);
@@ -61,12 +61,12 @@ export default function HandwrittenPlayer({ lrc, audioFile, title, artist, onSel
   const source = audioFile;
 
   useEffect(() => {
-    if (!source) { setAudioUrl(null); return; }
+    if (!source) { setAudioUrl(streamUrl || null); return; }
     setAudioDuration(undefined);
     const url = URL.createObjectURL(source);
     setAudioUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [source]);
+  }, [source, streamUrl]);
 
   useEffect(() => {
     if (!playing) return;
@@ -110,7 +110,7 @@ export default function HandwrittenPlayer({ lrc, audioFile, title, artist, onSel
           <h3 className="handwriting-header">Watch the words find the page.</h3>
           <p className="handwriting-sub">The pen follows each sung line by default. Try Lead for lyric videos, or Trail for an intentional late reveal. Pause or seek to replay the strokes.</p>
         </div>
-        {!audioFile && (
+        {!audioFile && !streamUrl && (
           <label className="handwriting-audio-upload">
             Choose recording to play
             <input type="file" accept=".mp3,.wav,.m4a,.aac,.flac,.ogg,.webm,audio/*" onChange={e => { const file = e.target.files?.[0]; if (file) onSelectAudio(file); }} />

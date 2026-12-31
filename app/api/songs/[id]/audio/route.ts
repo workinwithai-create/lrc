@@ -35,6 +35,26 @@ export async function GET(request: NextRequest, context: Context) {
   const { data, error } = await createAdmin().storage.from(AUDIO_UPLOAD_BUCKET)
     .createSignedUrl(song.audio_path, 120, isDownload ? { download: safeName } : undefined);
   if (error || !data) return NextResponse.json({ error: 'Could not open the saved recording' }, { status: 502 });
+  // Keep fallback playback same-origin so Web Audio can process the media.
+  // Range requests allow seeking even if a full browser download timed out.
+  if (!isDownload && request.nextUrl.searchParams.get('stream') === '1') {
+    const range = request.headers.get('range');
+    const upstream = await fetch(data.signedUrl, {
+      headers: range ? { range } : {}, cache: 'no-store', signal: request.signal,
+    });
+    if (!upstream.ok || !upstream.body) {
+      await upstream.body?.cancel();
+      return new NextResponse(null, {status: upstream.status === 416 ? 416 : 502});
+    }
+    const headers = new Headers({'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'});
+    for (const key of ['accept-ranges', 'content-length', 'content-range']) {
+      const value = upstream.headers.get(key);
+      if (value) headers.set(key, value);
+    }
+    const type = upstream.headers.get('content-type') || '';
+    headers.set('content-type', type.startsWith('audio/') ? type : 'application/octet-stream');
+    return new NextResponse(upstream.body, {status: upstream.status, headers});
+  }
   const response = NextResponse.redirect(data.signedUrl, 302);
   response.headers.set('Cache-Control', 'private, no-store');
   return response;

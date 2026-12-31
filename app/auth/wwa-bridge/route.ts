@@ -22,7 +22,14 @@ async function findLrcUserByEmail(email: string) {
 export async function GET(request: NextRequest) {
   const nextPath = safeNextPath(request.nextUrl.searchParams.get('next'));
   const wwa = await createWwaServerClient();
-  const { data: { user: wwaUser } } = await wwa.auth.getUser();
+  // The first request after returning from the hub can still carry a stale
+  // session. Give the user a way back to this same song if refresh throws.
+  let wwaUser = null;
+  try {
+    wwaUser = (await wwa.auth.getUser()).data.user;
+  } catch {
+    return NextResponse.redirect(new URL('/login?redirect=' + encodeURIComponent(nextPath), request.url));
+  }
 
   if (!wwaUser) {
     const returnTo = `${LRC_ORIGIN}/auth/wwa-bridge?next=${encodeURIComponent(nextPath)}`;

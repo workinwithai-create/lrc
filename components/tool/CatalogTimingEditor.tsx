@@ -78,7 +78,7 @@ export default function CatalogTimingEditor({
     const { signal } = controller;
     const timer = window.setTimeout(() => {
       controller.abort();
-      setRecordingError('The recording took too long to load. Retry or choose a local copy in the Workshop.');
+      setRecordingError('The full download timed out. Trying streaming playback. Retry to enable exports.');
       setLoading(false);
     }, 45000);
     setLoading(true);
@@ -86,7 +86,12 @@ export default function CatalogTimingEditor({
     setRecordingError('');
     async function openRecording() {
       try {
-        const response = await fetch(audioUrl, { cache: 'no-store', signal });
+        // A signed storage redirect can play in <audio> yet fail as a cross-origin
+        // fetch. Retry that case same-origin for tools that need the file bytes.
+        const response = await fetch(audioUrl, { cache: 'no-store', signal }).catch(reason => {
+          if (signal.aborted) throw reason;
+          return fetch(audioUrl + '?stream=1', {cache: 'no-store', signal});
+        });
         if (response.status === 401 && !signal.aborted) {
           setNeedsLogin(true);
           setRecordingError('Sign in again to open the saved recording. Download any lyric edits first.');
@@ -100,7 +105,7 @@ export default function CatalogTimingEditor({
         const name = (title || 'song').replace(/[^a-z0-9_-]/gi, '-') + '.' + getSafeAudioExtension('', type);
         setLocalRecording(new File([blob], name, { type }));
       } catch {
-        if (!signal.aborted) setRecordingError('Could not load the saved audio. Retry or choose a local copy in the Workshop.');
+        if (!signal.aborted) setRecordingError('Trying streaming playback. Retry the full download to enable exports.');
       } finally {
         window.clearTimeout(timer);
         if (!signal.aborted) setLoading(false);
@@ -148,7 +153,7 @@ export default function CatalogTimingEditor({
         )}
         {recordingError && <p role="alert" className="text-sm text-blood">{recordingError}</p>}
       </section>
-      <TimingEditor key={songId} initialLrc={initialLrc} audioFile={localRecording} loadingAudio={loading} savedAudioUrl={hasAudio && !loading ? audioUrl : null} songId={songId} onLrcChange={setLrc} />
+      <TimingEditor key={songId} initialLrc={initialLrc} audioFile={localRecording} loadingAudio={loading} savedAudioUrl={hasAudio && !loading && !needsLogin && !localRecording ? audioUrl + '?stream=1' : null} songId={songId} onLrcChange={setLrc} />
     </main>
   );
 }

@@ -12,10 +12,10 @@ import HookExtractor from './HookExtractor';
 import SongMap from './SongMap';
 
 type Feature = 'karaoke'|'video'|'timing'|'snippets'|'structure';
-type Props = { loadingAudio?: boolean; onLocalAudio?: (file: File) => void; initialLrc?: string; initialAudio?: File | null; initialTab?: Feature };
+type Props = { streamUrl?: string | null; loadingAudio?: boolean; onLocalAudio?: (file: File) => void; initialLrc?: string; initialAudio?: File | null; initialTab?: Feature };
 const tabs: {key: Feature; title: string; icon: string; hint: string}[] = [
   { key:'karaoke', title:'Karaoke', icon:'M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0z M5 10v1a7 7 0 1 0 14 0v-1 M12 18v4 M8 22h8',
-    hint:'Play the song and follow the highlighted words. Use an instrumental version with the same timing to sing without the lead vocal.' },
+    hint:'Play the song and follow the highlighted words. Turn Vocals down to sing along. For a clean mute, open Use separate tracks.' },
   { key:'video', title:'Video', icon:'M3 4h18v16H3z M10 9l5 3-5 3z',
     hint:'Turn the audio and lyrics into a video. Preview with Play, choose a style, then tap Export. No camera needed.' },
   { key:'timing', title:'Timing', icon:'M3 10v4 M7.5 6v12 M12 2v20 M16.5 7v10 M21 10v4',
@@ -36,9 +36,10 @@ function readLyrics(raw: string): LrcDocument & { error?: string } {
   return { lines: [], metadata: [], error: 'No timestamps found. Choose an LRC with line times like [00:12.50].' };
 }
 
-export default function FeatureStudio({initialLrc='', initialAudio=null, initialTab='karaoke', loadingAudio, onLocalAudio}: Props) {
+export default function FeatureStudio({initialLrc='', initialAudio=null, streamUrl, initialTab='karaoke', loadingAudio, onLocalAudio}: Props) {
   const [lyrics, setLyrics] = useState({raw: initialLrc, name: ''});
   const [audio, setAudio] = useState<File | null>(initialAudio);
+  const source = audio || streamUrl || null;
   const [activeTab, setActiveTab] = useState(initialTab);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -67,16 +68,17 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
   useEffect(() => {
     const el = player.current!;
     setDuration(0);
-    if (!audio) return;
-    const url = URL.createObjectURL(audio);
+    if (!source) return;
+    const url = typeof source === 'string' ? source : URL.createObjectURL(source);
+    setError('');
     el.src = url;
     return () => {
       el.pause();
       el.removeAttribute('src');
       el.load();
-      URL.revokeObjectURL(url);
+      if (typeof source !== 'string') URL.revokeObjectURL(url);
     };
-  }, [audio]);
+  }, [source]);
   useEffect(() => {
     const el = player.current!;
     el.pause();
@@ -91,7 +93,7 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
     setBusy(false);
     setChanging(false);
     setSession(n => n + 1);
-  }, [audio, doc]);
+  }, [source, doc]);
 
   // Use the media clock for every tool. The native timeupdate event alone is
   // too infrequent for short words and the end of a bounded preview.
@@ -224,11 +226,11 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
       </button>)}
     </div>
     <div className="border-2 border-t-0 border-ink p-3 sm:p-6 bg-paper space-y-4">
-      <p className="text-sm leading-relaxed">{tabs[tabIndex].hint}</p>
+      {!(activeTab === 'karaoke' && loaded) && <p className="text-sm leading-relaxed">{tabs[tabIndex].hint}</p>}
       {loadingAudio && <p role="status" className="font-bold">Opening the saved recording…</p>}
-      {!loadingAudio && !audio && doc.lines.length > 0 && (activeTab === 'karaoke' || activeTab === 'video') &&
+      {!loadingAudio && !source && doc.lines.length > 0 && (activeTab === 'karaoke' || activeTab === 'video') &&
         <p className="text-sm"><strong>Lyrics loaded. Add the matching audio.</strong> On iPhone, tap <b>Choose File</b> and pick your song from Files. This copy stays in your browser.</p>}
-      <div className={(loadingAudio || (loaded && !changing) ? 'hidden' : 'grid') + ' gap-2 ' + (!initialLrc ? 'sm:grid-cols-2' : '')}>
+      <div className={(loadingAudio || ((loaded || (source && initialLrc && !error)) && !changing) ? 'hidden' : 'grid') + ' gap-2 ' + (!initialLrc ? 'sm:grid-cols-2' : '')}>
         {!initialLrc && <label className="forge-input">
           <span>{lyrics.name ? 'Change timed lyrics' : '01 · Choose timed lyrics'}</span>
           <span>{lyrics.name || '.lrc or timed text'}</span>
@@ -252,7 +254,8 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
         </label>
       </div>
       {(error || doc.error) && <p role="alert" className="text-sm text-blood">{error || doc.error}</p>}
-      <div hidden={!audio}>
+      <div hidden={!source}>
+        {!audio && source && <p role="status" className="mb-2 text-xs">Saved song · Streaming playback. Retry the download above for exports and analysis.</p>}
         {audio && <div className="text-xs mb-2 break-all"><strong>{duration ? 'Ready to play' : 'Loading audio'}</strong> · {audio.name}</div>}
         <audio ref={player} controls={!busy} preload="metadata" className="w-full block" aria-label="Workshop audio"
           onLoadedMetadata={e => {
@@ -279,7 +282,7 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
           <p className="mt-2 text-sm text-blood">Some lyrics fall after this recording ends. Check that the files match.</p>}
       </div>
 
-      <KaraokeMixer player={player} recording={audio} active={activeTab === "karaoke" && duration > 0 && spoken.length > 0} />
+      <KaraokeMixer player={player} recording={source} active={activeTab === "karaoke" && duration > 0 && spoken.length > 0} />
       <div key={session} id={panelId} role="tabpanel" aria-labelledby={panelId + tabIndex}>
         {!showTools ? <p className="text-xs leading-relaxed text-mute">
           {doc.lines.length ? 'This file contains section markers only. Open Map to edit them.' :
