@@ -42,6 +42,10 @@ function shiftLine(line: LrcLine, targetSeconds: number): LrcLine {
   })) } : { ...line, seconds };
 }
 
+function stampSeconds(match: RegExpExecArray): number {
+  return Number(match[1]) * 60 + Number(match[2]) + Number((match[3] ?? '').padEnd(3, '0')) / 1000;
+}
+
 export function parseLrc(input: string): LrcDocument {
   const metadata: string[] = [];
   const lines: LrcLine[] = [];
@@ -50,10 +54,7 @@ export function parseLrc(input: string): LrcDocument {
     if (!value) continue;
     const match = STAMP.exec(value);
     if (match) {
-      const minutes = Number(match[1]);
-      const seconds = Number(match[2]);
-      const fraction = Number((match[3] ?? '').padEnd(3, '0')) / 1000;
-      if (seconds < 60) lines.push(parseLine(minutes * 60 + seconds + fraction, match[4]));
+      if (Number(match[2]) < 60) lines.push(parseLine(stampSeconds(match), match[4]));
     } else if (TAG.test(value)) {
       metadata.push(value);
     }
@@ -64,23 +65,28 @@ export function parseLrc(input: string): LrcDocument {
 /** Expand repeated timestamps and untimed headings only during workshop import.
  * Editor/API parsing intentionally retains the original order for validation. */
 export function workshopLrc(input: string): LrcDocument {
-  const rows: string[] = [];
+  const doc: LrcDocument = { metadata: [], lines: [] };
   let heading = '';
   let size = 0;
-  for (const raw of input.split(/\r?\n/)) {
+  for (const raw of input.split(/\r\n?|\n/)) {
     const row = raw.trim();
     if (/^\[[^:\]]+\]$/.test(row)) { heading = row; continue; }
     const prefix = /^(?:\[\d{1,3}:[0-5]\d(?:[.:]\d{1,3})?\])+/.exec(row)?.[0];
-    if (!prefix) { if (TAG.test(row)) rows.push(row); continue; }
+    if (!prefix) { if (TAG.test(row)) doc.metadata.push(row); continue; }
     const text = row.slice(prefix.length);
+    let first: LrcLine | undefined;
     for (const stamp of prefix.match(/\[[^\]]+\]/g) ?? []) {
       size += stamp.length + text.length;
-      if (size > 1_000_000 || rows.length > 5000) throw new Error('Choose a shorter LRC with fewer repeated lines.');
-      if (heading) { rows.push(stamp + heading); heading = ''; }
-      rows.push(stamp + text);
+      if (size > 1_000_000 || doc.lines.length + doc.metadata.length > 5000) throw new Error('Choose a shorter LRC with fewer repeated lines.');
+      const seconds = stampSeconds(STAMP.exec(stamp)!);
+      if (heading) { doc.lines.push(parseLine(seconds, heading)); heading = ''; }
+      // Anchor absolute word cues to the first written occurrence before sorting.
+      if (!first) {
+        first = parseLine(seconds, text);
+        doc.lines.push(first);
+      } else doc.lines.push(shiftLine(first, seconds));
     }
   }
-  const doc = parseLrc(rows.join('\n'));
   const offset = doc.metadata.find(x => /^\[offset:[+-]?\d+\]$/i.test(x));
   const shift = offset ? Number(offset.slice(8, -1)) / 1000 : 0;
   if (Number.isFinite(shift) && shift) {

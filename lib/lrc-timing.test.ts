@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { formatLrcTimestamp, parseLrc, retimeLine, serializeLrc } from './lrc-timing.ts';
+import { formatLrcTimestamp, parseLrc, retimeLine, serializeLrc, workshopLrc } from './lrc-timing.ts';
 
 describe('LRC timing tools', () => {
   const sample = '[ti:Memory of You]\n[ar:Mark Parsons Jr.]\n\n[00:12.40][Verse 1]\n[00:14.25]I remember\n[00:36.10][Chorus]\n[00:38.05]I remember\n';
@@ -31,5 +31,20 @@ describe('LRC timing tools', () => {
     assert.equal(retimeLine(doc.lines, 1, 90)[1].seconds, 36.09);
     assert.equal(retimeLine(doc.lines, 1, -30)[1].seconds, 12.41);
     assert.equal(retimeLine(doc.lines, -1, 3), doc.lines);
+  });
+
+  it('moves every word and the phrase end with each repeated workshop timestamp', () => {
+    const doc = workshopLrc('[00:01.00][00:10.00]<00:01.20>Word <00:01.40>here<00:02.00>');
+    assert.equal(serializeLrc(doc).trim(), [
+      '[00:01.00]<00:01.20>Word <00:01.40>here<00:02.00>',
+      '[00:10.00]<00:10.20>Word <00:10.40>here<00:11.00>',
+    ].join('\n'));
+  });
+
+  it('anchors repeats to the first written stamp before applying offsets and sorting', () => {
+    const doc = workshopLrc('[offset:100]\n[Chorus]\n[00:10][00:02][00:15]<00:10.125>Word');
+    assert.deepEqual(doc.lines.map(line => [line.text, line.cues?.[0].seconds]), [
+      ['Word', 2.025], ['[Chorus]', undefined], ['Word', 10.025], ['Word', 15.025],
+    ]);
   });
 });
