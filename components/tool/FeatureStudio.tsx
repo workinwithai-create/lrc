@@ -16,7 +16,7 @@ type Feature = 'karaoke'|'video'|'timing'|'snippets'|'structure';
 type Props = { loadingAudio?: boolean; onLocalAudio?: (file: File) => void; initialLrc?: string; initialAudio?: File | null; initialTab?: Feature };
 const tabs: {key: Feature; title: string; icon: string; hint: string}[] = [
   { key:'karaoke', title:'Karaoke', icon:'M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0z M5 10v1a7 7 0 1 0 14 0v-1 M12 18v4 M8 22h8',
-    hint:'Play the song and follow the highlighted words. Add matching stems to adjust the vocals and backing separately.' },
+    hint:'Choose timed lyrics and a recording to sing along. Add stems to control the vocals and backing separately.' },
   { key:'video', title:'Video', icon:'M3 4h18v16H3z M10 9l5 3-5 3z',
     hint:'Choose a video style and preview your mix. For adjustable guide vocals, add separate vocal and instrumental stems.' },
   { key:'timing', title:'Timing', icon:'M3 10v4 M7.5 6v12 M12 2v20 M16.5 7v10 M21 10v4',
@@ -239,19 +239,13 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
   }
 
   const loaded = !!duration && !!doc.lines.length;
+  const hideFiles = loadingAudio || (loaded && !changing);
   const showTools = spoken.length > 0 || (activeTab === 'structure' && sections.length > 0);
   return <section className="forge-workshop" id="forge-workshop" aria-label="Creative workshop">
-    <div className="forge-workshop-head">
-      <p className="font-mono text-xs text-gold tracking-widest uppercase">LRC Forge · Creative workshop</p>
-      <div className="flex items-center justify-between gap-3 mt-2">
-        <h2 className={'font-display uppercase ' + (loaded ? 'text-2xl sm:text-4xl truncate' : 'text-4xl sm:text-5xl')}>
-          {doc.lines.length ? title : 'One song, five tools'}
-        </h2>
-        {loaded && <button type="button" className="border border-paper/50 px-3 py-2 text-xs shrink-0 min-h-11"
-          aria-expanded={changing} onClick={() => setChanging(!changing)} disabled={busy}>{changing ? 'Hide files' : 'Files'}</button>}
-      </div>
-
-    </div>
+    <header className="forge-workshop-head">
+      {doc.lines.length > 0 && <p className="forge-eyebrow">Creative workshop</p>}
+      <h2>{doc.lines.length ? title : <>Creative <em>Workshop</em></>}</h2>
+    </header>
     <div role="tablist" aria-label="Song tools" className="forge-tabs">
       {tabs.map((t,i) => <button type="button" key={t.key} role="tab" aria-selected={i === tabIndex}
         tabIndex={i === tabIndex ? 0 : -1} disabled={busy} id={panelId + i} aria-controls={panelId}
@@ -267,20 +261,22 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
         {t.title}
       </button>)}
     </div>
-    <div className="border-2 border-t-0 border-ink p-3 sm:p-6 bg-paper space-y-4">
-      <p className="text-sm leading-relaxed">{tabs[tabIndex].hint}</p>
+    <div className="forge-desk space-y-4">
+      {(!loaded || changing || !mixTab) && <p className="forge-hint">{tabs[tabIndex].hint}</p>}
       {loadingAudio && <p role="status" className="font-bold">Opening the saved recording…</p>}
       {!loadingAudio && !audio && !stems && doc.lines.length > 0 && (activeTab === 'karaoke' || activeTab === 'video') &&
         <p className="text-sm"><strong>Lyrics loaded. Add the matching audio.</strong> On iPhone, tap <b>Choose File</b> and pick your song from Files. This copy stays in your browser.</p>}
-      <div className={(loadingAudio || (loaded && !changing) ? 'hidden' : 'grid') + ' gap-2 ' + (!initialLrc ? 'sm:grid-cols-2' : '')}>
+      <div hidden={hideFiles} className={(hideFiles ? 'hidden' : 'grid') + ' gap-2 ' + (!initialLrc ? 'sm:grid-cols-2' : '')}>
         {!initialLrc && <label className="forge-input">
-          <span>{lyrics.name ? 'Change timed lyrics' : '01 · Choose timed lyrics'}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6M8 12h8M8 16h6"/></svg>
+          <span>{lyrics.name ? 'Change timed lyrics' : 'Choose timed lyrics'}</span>
           <span>{lyrics.name || '.lrc or timed text'}</span>
           <input className="sr-only" aria-label="Choose timed lyrics" type="file" accept=".lrc,.txt,text/plain" disabled={busy}
             onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importLyrics(f); }}/>
         </label>}
         <label className="forge-input">
-          <span>{audio ? 'Change recording' : (initialLrc ? '' : '02 · ') + 'Choose song audio'}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V6l12-3v12M9 10l12-3"/><ellipse cx="6" cy="18" rx="3" ry="2.6"/><ellipse cx="18" cy="15" rx="3" ry="2.6"/></svg>
+          <span>{audio ? 'Change recording' : 'Choose song audio'}</span>
           <span>{audio?.name || 'MP3, M4A, WAV or FLAC'}</span>
           <input className="sr-only" type="file" aria-label="Choose workshop recording" disabled={busy}
             accept=".mp3,.m4a,.wav,.aac,.flac,.ogg,.webm,.aif,.aiff,.caf,.mpga,audio/mpeg,audio/mp4,audio/wav,audio/flac"
@@ -310,7 +306,7 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
             stems.currentTime = at;
           }}/>
       </div>
-      <div hidden={!audio && !stems}>
+      <div hidden={!audio && !stems} className="forge-transport">
         <div hidden={!!stems}>
           {audio && <div className="text-xs mb-2 break-all"><strong>{duration ? 'Ready to play' : 'Loading audio'}</strong> · {audio.name}</div>}
           <audio ref={player} controls={!busy} preload="metadata" className="w-full block" aria-label="Workshop audio"
@@ -326,7 +322,13 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
               }
             }}/>
         </div>
-        <div className="flex items-center flex-wrap justify-between gap-2 mt-2 text-[11px] text-mute">
+        <div className="forge-track-info">
+          {loaded && <button type="button" className="forge-files"
+            aria-expanded={changing} onClick={() => setChanging(!changing)} disabled={busy}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d="M3 7V5a1 1 0 0 1 1-1h5l2.5 3H20a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7ZM3 10h18"/>
+            </svg>{changing ? 'Hide files' : 'Files'}
+          </button>}
           <span><span className="hidden sm:inline">{clock(time)} / {clock(duration)} · </span>{spoken.length} lines · {sections.length} sections</span>
           {activeTab === 'karaoke' && <label>Speed
             <select className="bg-paper border border-ink/40 p-2 ml-2" value={rate}
@@ -334,23 +336,26 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
               {[.5,.75,.9,1,1.1,1.25].map(n => <option value={n} key={n}>{n}×</option>)}
             </select>
           </label>}
+          {activeTab === 'karaoke' && !!duration && spoken.length > 0 &&
+            <button type="button" className="forge-action forge-video-link" disabled={busy || mixer.loading}
+              onClick={() => {
+                setVideoClip(undefined);
+                setKaraokeRequest(n => n + 1);
+                switchTab('video');
+              }}>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                  <rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-3v10l-6-3Z"/>
+                </svg>Make karaoke video
+              </button>}
         </div>
         {stems && rate !== 1 && <p className="text-xs text-mute">Changing stem speed also changes pitch. Videos render at normal speed.</p>}
         {!!duration && spoken.at(-1) && spoken.at(-1)!.seconds > duration &&
           <p className="mt-2 text-sm text-blood">Some lyrics fall after this recording ends. Check that the files match.</p>}
       </div>
 
-      {activeTab === 'karaoke' && !!duration && spoken.length > 0 &&
-        <button type="button" className="forge-action forge-primary w-full sm:w-auto" disabled={busy || mixer.loading}
-          onClick={() => {
-            setVideoClip(undefined);
-            setKaraokeRequest(n => n + 1);
-            switchTab('video');
-          }}>Make karaoke video</button>}
       <div key={session} id={panelId} role="tabpanel" aria-labelledby={panelId + tabIndex}>
-        {!showTools ? <p className="text-xs leading-relaxed text-mute">
-          {doc.lines.length ? 'This file contains section markers only. Open Map to edit them.' :
-            'Start with timed lyrics from your files or generate them in the studio. Switch tools here without loading the song again.'}
+        {!showTools ? doc.lines.length > 0 && <p className="text-xs leading-relaxed text-mute">
+          This file contains section markers only. Open Map to edit them.
         </p> : <>
           {activeTab === 'karaoke' && duration > 0 && <Karaoke lines={spoken} sections={sections} time={time} duration={duration}
             loop={loop} seek={seek} onLoop={i => {

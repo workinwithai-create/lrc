@@ -268,7 +268,7 @@ export default function LyricVideoExport({
       </fieldset>
     </div>
     {stems && voice !== null && onGuideLevel ?
-      <fieldset disabled={busy || loadingStems} className="min-w-0 border-2 border-ink p-3 sm:p-4">
+      <fieldset disabled={busy || loadingStems} className="forge-guide min-w-0 p-3 sm:p-4">
         <div className="flex items-center flex-wrap justify-between gap-2">
           <strong className="text-lg">Guide vocal · {voice}%</strong>
           <span className="text-xs">Backing · {backing}%</span>
@@ -307,7 +307,7 @@ export default function LyricVideoExport({
         <button type="button" className="border-2 border-ink p-3 font-bold text-sm" onClick={() => job.current?.abort()}>Cancel render</button>
         <progress max={100} value={progress} aria-label="Video rendering progress" className="max-w-full accent-blood" />
         <span className="font-mono text-sm">{progress}%</span>
-      </> : <button type="button" className="bg-blood text-paper px-5 py-3 font-mono font-bold text-sm disabled:opacity-40"
+      </> : <button type="button" className="forge-action forge-primary px-5 py-3 font-bold text-sm disabled:opacity-40"
         disabled={silent || (karaoke && !backdrop && !imageFailed) || loadingStems || (!audioFile && !stems) || !lyrics.length || !mime} onClick={() => void exportVideo()}>
         Export {mime && formatName(mime)} video
       </button>}

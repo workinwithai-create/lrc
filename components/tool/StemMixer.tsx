@@ -86,10 +86,15 @@ export default function StemMixer({ mixer, original, busy, time, playing, toggle
     mixer.setLevels(next);
   }
 
-  return <fieldset disabled={busy} className="min-w-0 border border-ink/30 px-3 pb-2">
+  return <fieldset disabled={busy} className="forge-mixer min-w-0">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <strong className="text-sm">Karaoke mixer</strong>
-      <button type="button" className="min-h-11 text-xs underline underline-offset-4"
+      <strong className="inline-flex items-center gap-2 text-sm">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" className="text-gold">
+          <path d="M4 3v10m0 4v4M12 3v4m0 4v10M20 3v8m0 4v6"/>
+          <circle cx="4" cy="15" r="2"/><circle cx="12" cy="9" r="2"/><circle cx="20" cy="13" r="2"/>
+        </svg>Karaoke mixer
+      </strong>
+      <button type="button" className="forge-stem-toggle"
         aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? 'Hide stems' : player ? 'Change stems' : 'Add stems'}
       </button>
@@ -113,7 +118,7 @@ export default function StemMixer({ mixer, original, busy, time, playing, toggle
     {loading && <p role="status" className="text-xs">Decoding audio…</p>}
     {error && <p role="alert" className="text-xs text-blood">{error}</p>}
     {!player && tracks.some(Boolean) && <p className="text-xs">Add the {tracks[0] ? 'instrumental' : 'vocal'} stem to start mixing.</p>}
-    {player && original && <div className="flex mb-2">
+    {player && original && <div className="forge-switch">
       {['Original', 'Stem mix'].map((name, i) => <button type="button" key={name} aria-pressed={enabled === !!i}
         className={'forge-action flex-1 ' + (enabled === !!i ? 'forge-primary' : '')}
         onClick={() => setEnabled(!!i)}>{name}</button>)}
@@ -132,7 +137,11 @@ export default function StemMixer({ mixer, original, busy, time, playing, toggle
         </div>)}
       </div>
       <div className="flex items-center gap-3 border-t border-ink/20 pt-2">
-        <button type="button" className="forge-action forge-primary w-20" onClick={toggle}>{playing ? 'Pause' : 'Play'}</button>
+        <button type="button" className="forge-action forge-primary forge-play w-20" onClick={toggle}>
+          <svg viewBox="0 0 14 14" width="13" height="13" fill="currentColor" aria-hidden="true">
+            <path d={playing ? 'M2 1h4v12H2zM8 1h4v12H8z' : 'M2 1v12l11-6z'}/>
+          </svg>{playing ? 'Pause' : 'Play'}
+        </button>
         <input type="range" className="flex-1 min-w-0 h-11" aria-label="Seek stem mix" min={0} step={.01}
           max={player.duration} value={time} onChange={e => scrub(Number(e.target.value))}/>
         <span className="text-xs tabular-nums">{clock(time)} / {clock(player.duration)}</span>

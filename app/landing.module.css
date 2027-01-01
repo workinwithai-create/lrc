@@ -1,0 +1,219 @@
+.page {
+  --night: #040a16;
+  --cream: #fff6e4;
+  --amber: #ffc36b;
+  --mist: #b3c0d1;
+  --line: 1px solid rgb(181 199 225 / 18%);
+  --serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  color: var(--cream);
+  background: var(--night);
+  font: 400 1rem/1.6 system-ui, sans-serif;
+}
+
+.page a { transition: color .16s, border-color .16s, background-color .16s; }
+.page a:focus-visible { outline: 3px solid var(--amber); outline-offset: 5px; }
+.page em, .page strong, .page a:hover { color: var(--amber); }
+.page p { color: var(--mist); }
+.page h1, .page h2, .page h3 { font-family: var(--serif); font-weight: 400; line-height: 1; }
+.page h2 { font-size: clamp(3.25rem, 5.3vw, 5rem); }
+.page h3, .steps h2 { font-size: clamp(2rem, 2.7vw, 2.6rem); }
+
+.stage {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: max(42rem, 100svh);
+  background:
+    linear-gradient(180deg, var(--night), transparent 12% 82%, var(--night)) center / 100% 56.25vw no-repeat,
+    url('/karaoke-stage.webp') center / 100% auto no-repeat,
+    var(--night);
+}
+
+.nav, .footer {
+  margin-inline: auto;
+  width: min(90%, 82rem);
+  display: flex;
+  gap: clamp(1rem, 3vw, 2.75rem);
+  align-items: center;
+  font-size: .925rem;
+  font-weight: 550;
+}
+
+.nav { min-height: 5.75rem; border-bottom: var(--line); }
+.nav a, .footer a { display: inline-flex; align-items: center; min-height: 44px; }
+.logo {
+  margin-right: auto;
+  gap: .7rem;
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -.04em;
+  white-space: nowrap;
+}
+.logo svg { color: var(--amber); }
+.signIn { border: 1px solid #ffdfae70; border-radius: 2rem; padding-inline: 1.4rem; }
+.signIn:hover { border-color: currentColor; }
+
+.hero {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  padding-block: 3rem;
+}
+
+.hero h1 {
+  font-size: clamp(4.5rem, 10vw, 9rem);
+  line-height: .91;
+  letter-spacing: -.045em;
+  text-shadow: 0 3px 24px #01071390;
+}
+
+.hero p {
+  max-width: min(32rem, 64vw);
+  color: #d1d8e2;
+  margin-block: clamp(1.5rem, 3vw, 2.5rem) 2rem;
+  text-wrap: balance;
+  font-size: clamp(1rem, 1.4vw, 1.18rem);
+}
+
+.actions { display: flex; gap: .85rem; }
+.primary, .secondary {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .7rem;
+  padding: .875rem 1.65rem;
+  min-height: 3.4rem;
+  font-size: .96rem;
+  font-weight: 650;
+  border-radius: 2rem;
+  border: 1px solid transparent;
+}
+.primary { color: var(--night); background: var(--amber); }
+.page .primary:hover { color: var(--night); background: #ffd89c; }
+.secondary { background: #071122cc; border-color: #ffdfae66; }
+.secondary:hover { border-color: currentColor; }
+.actions .secondary svg { color: var(--amber); }
+
+.label, .explore {
+  color: var(--amber);
+  font: 500 .75rem/1.5 'JetBrains Mono', monospace;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.explore {
+  margin: 0 auto 1.3rem;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .7rem;
+  color: var(--mist);
+  font-size: .66rem;
+}
+.explore svg { transform: rotate(90deg); color: var(--amber); }
+
+.section {
+  width: min(88%, 68rem);
+  margin-inline: auto;
+  border-top: var(--line);
+  padding-block: clamp(4rem, 7.5vw, 7rem);
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(2rem, 4vw, 4rem);
+}
+.steps .label { display: flex; align-items: center; gap: 1rem; }
+.steps .label::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #ffc36b88, transparent); }
+.steps h2 { margin: 1.4rem 0 .8rem; }
+.workshop { display: grid; grid-template-columns: 2fr 3fr; gap: 8%; }
+.workshop .label { color: var(--amber); }
+.workshop h2 { margin-block: 1rem 1.5rem; }
+.tool {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .7rem 1rem;
+  padding-block: 1.75rem;
+  align-items: center;
+}
+.workshop li:first-child .tool { padding-top: 0; }
+.workshop li:last-child .tool { padding-bottom: 0; }
+.workshop li + li { border-top: var(--line); }
+.tool svg { color: var(--amber); transform: rotate(-45deg); }
+.tool p { grid-column: 1 / -1; }
+
+.pricing { text-align: center; margin-bottom: 2.5rem; }
+.pricing h2 { margin-bottom: .8rem; }
+.plans {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.5rem;
+  max-width: 56rem;
+  margin-inline: auto;
+}
+.plans article {
+  display: flex;
+  flex-direction: column;
+  background: #091424;
+  border: var(--line);
+  border-radius: 1.25rem;
+  padding: clamp(1.5rem, 3vw, 2.75rem);
+}
+.plans article + article { border-color: #ffc36b66; }
+.price { margin: 1.5rem 0 .25rem; }
+.price span { font: 400 3.25rem/1 var(--serif); color: var(--amber); }
+.plans ul { padding-block: 1.75rem; margin-bottom: auto; }
+.plans li { padding-left: 1.3rem; position: relative; margin-bottom: .5rem; }
+.plans li::before { content: '✓'; color: var(--amber); position: absolute; left: 0; }
+.plans a { padding-inline: .7rem; }
+.footer { color: var(--mist); border-top: var(--line); padding-block: 2rem; font-size: .85rem; }
+.footer span { margin-right: auto; }
+
+/* On narrow screens, keep both instruments at the edges of the title.
+   Each half uses the original photograph without stretching or cropping the outside edge. */
+@media (max-aspect-ratio: 6/5) {
+  .stage { background: var(--night); }
+  .hero { position: relative; isolation: isolate; }
+  .hero::before, .hero::after {
+    content: '';
+    z-index: -1;
+    position: absolute;
+    top: 42%;
+    transform: translateY(-50%);
+    height: min(74vw, 78svh);
+    width: 50%;
+    background:
+      linear-gradient(180deg, var(--night), transparent 15% 80%, var(--night)),
+      url('/karaoke-stage.webp') left center / auto 100% no-repeat;
+    mask-image: linear-gradient(to right, black 50%, transparent);
+  }
+  .hero::before { left: 0; }
+  .hero::after {
+    right: 0;
+    background-position: right center;
+    mask-image: linear-gradient(to left, black 50%, transparent);
+  }
+}
+
+@media (max-width: 780px) {
+  .steps, .workshop, .plans { grid-template-columns: 1fr; }
+  .workshop { gap: 2.5rem; }
+  .nav { min-height: 4.75rem; font-size: .875rem; }
+  .nav .navWorkshop { display: none; }
+  .signIn { padding-inline: 1rem; }
+  .logo { gap: .45rem; font-size: 1.12rem; }
+  .logo svg { width: 25px; }
+  .hero h1 { font-size: 13vw; }
+  .actions { width: min(17rem, 85vw); display: grid; }
+  .footer { flex-wrap: wrap; justify-content: center; gap: .5rem 1.5rem; }
+  .footer span { width: 100%; text-align: center; }
+}
+
+@media (max-width: 540px) {
+  .stage { min-height: 94svh; }
+  .hero::before, .hero::after { top: calc(50% - 7.5rem); }
+  .hero h1 { font-size: 14vw; }
+  .hero p { max-width: 84vw; margin-block: 2.5rem 1.6rem; text-shadow: 0 0 8px var(--night); }
+  .hero { padding-block: 4rem 2.5rem; }
+  .explore { margin-bottom: 1rem; }
+  .plans a { font-size: .89rem; }
+}

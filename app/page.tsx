@@ -1,215 +1,139 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import StructuredData from '@/components/StructuredData';
+import styles from './landing.module.css';
 
 export const metadata: Metadata = { alternates: { canonical: '/' } };
 
 // Billing is on the WorkinWithAI hub — same destination as /pricing.
 const HUB_PRICING = 'https://workinwithai.com/#pricing';
 
+const steps = [
+  ['Choose a recording', 'Start with an MP3, M4A or WAV from your computer or the Files app on your phone.'],
+  ['Sync the lyrics', 'The studio transcribes your song and times each line. Listen back and adjust any cue by ear.'],
+  ['Play it back', 'Watch the words appear in handwriting, download an .lrc for INK or take your song into the workshop.'],
+];
+
+const tools = [
+  ['karaoke', 'Karaoke player', 'Loop a chorus or slow down a verse. Follow the highlighted words, with estimated timing for lines that have no word cues.'],
+  ['video', 'Lyric video generator', 'Load separate vocal and instrumental tracks to set a guide vocal before export. Save a full song or a clip in MP4 or WebM, depending on your browser.'],
+  ['timing', 'Vocal timing coach', 'Compare a solo take with your lyric cues or beat grid. See where you came in early or late, down to the millisecond.'],
+  ['snippets', 'Hook extractor', 'Find repeated lines, audition a 15–30 second clip and save it as a WAV or a vertical lyric video.'],
+  ['structure', 'Song structure mapper', 'Mark verses, choruses and breaks. Move boundaries, split or merge sections and download the arrangement as JSON for INK.'],
+];
+
+const plans = [
+  {
+    title: 'LRC Forge', price: 9, summary: 'Unlimited songs. Cancel anytime.',
+    features: ['Unlimited .lrc generations', 'Smart or Strict mode', 'One login across every Forge tool'],
+    action: 'Get it on WorkinWithAI',
+  },
+  {
+    title: 'The Forge Pass', price: 24, summary: 'All five Forge tools on one bill.',
+    features: ['LRC Forge included', 'Tools to record, polish, master, release and present your music', 'New Forge tools as they ship'],
+    action: 'Get the Forge Pass',
+  },
+];
+
+function Arrow() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 12h16m-7-7 7 7-7 7" />
+  </svg>;
+}
+
 export default function LandingPage() {
   return (
-    <main className="min-h-screen">
+    <main className={styles.page}>
       <StructuredData />
-      {/* Nav */}
-      <nav className="max-w-6xl mx-auto px-6 py-6 flex items-center justify-between border-b-[3px] border-ink">
-        <div className="font-display text-3xl tracking-tight">
-          LRC<span className="font-serif italic text-blood text-2xl mx-1">&</span>FORGE
-        </div>
-        <div className="flex gap-3 items-center">
-          <a href="/login" className="font-mono text-xs font-bold tracking-widest uppercase hover:text-blood">
-            Sign in
+      <div className={styles.stage}>
+        <nav className={styles.nav} aria-label="Main">
+          <a href="/" className={styles.logo} aria-label="LRC Forge home">
+            <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none"
+              stroke="currentColor" strokeWidth="2.7" strokeLinecap="round">
+              <path d="M2 14v4m5-9v14m6-20v26m6-18v10m6-15v20m5-12v4" />
+            </svg>
+            LRC Forge
           </a>
-          <Link
-            href="/tool"
-            className="bg-ink text-paper px-4 py-2 font-display text-sm tracking-wider uppercase hover:bg-blood transition-colors"
-          >
-            Open Studio
-          </Link>
-        </div>
-      </nav>
+          <a href="#creative-workshop" className={styles.navWorkshop}>Workshop</a>
+          <a href="#pricing">Pricing</a>
+          <a href="/login" className={styles.signIn}>Sign in</a>
+        </nav>
 
-      {/* Hero */}
-      <section className="max-w-6xl mx-auto px-6 pt-16 pb-24">
-        <div className="grid md:grid-cols-12 gap-8 items-start">
-          <div className="md:col-span-8">
-            <div className="font-serif italic text-xl text-blood mb-2">
-              A lyric notebook that comes alive with your music
-            </div>
-            <h1 className="font-display text-6xl md:text-8xl lg:text-9xl leading-[0.85] tracking-tight uppercase">
-              Watch your<br />
-              <span className="text-blood">lyrics</span><br />
-              come alive.
-            </h1>
-            <p className="font-serif italic text-2xl mt-8 max-w-xl border-t-2 border-ink pt-6">
-              <span className="text-blood font-bold">—</span> Upload a recording from your phone or computer. Automatically transcribe the words, sync each line, and watch the lyrics write themselves in a living notebook. Export the <strong className="font-bold not-italic">.lrc</strong> for INK or karaoke.
-            </p>
-
-            <div className="mt-10 flex flex-wrap gap-4 items-center">
-              <Link
-                href="/tool"
-                className="bg-blood text-paper px-8 py-5 font-display text-2xl tracking-wider uppercase hard-shadow hover:translate-x-1 hover:translate-y-1 transition-transform inline-block"
-              >
-                Open the lyric studio →
-              </Link>
-              <Link href="/workshop" className="font-mono text-xs font-bold uppercase underline underline-offset-4">Already have an LRC? Open workshop →</Link>
-              <span className="font-mono text-xs text-mute">
-                iPhone Files supported · handwritten playback
-              </span>
-            </div>
+        <section className={styles.hero}>
+          <h1>Your lyrics,<br /><em>on stage.</em></h1>
+          <p>Sync lyrics to your recording, then turn it into a karaoke video with just enough vocal to guide you.</p>
+          <div className={styles.actions}>
+            <Link href="/tool" className={styles.primary}>Open studio <Arrow /></Link>
+            <Link href="/workshop" className={styles.secondary}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="8.5" y="2" width="7" height="13" rx="3.5" />
+                <path d="M5 11.5a7 7 0 0 0 14 0m-7 7v3m-3 0h6" />
+              </svg>
+              Karaoke workshop
+            </Link>
           </div>
+        </section>
+        <a href="#how-it-works" className={styles.explore}>How it works <Arrow /></a>
+      </div>
 
-          <div className="md:col-span-4 md:mt-14">
-            <div className="border-2 border-ink hard-shadow-blood bg-ink p-2 rotate-[1deg]">
-              <div className="text-gold font-mono text-[10px] uppercase tracking-widest px-2 py-3">Live notebook · artist's page</div>
-              <div className="handwriting-paper" style={{ minHeight: 340, maxHeight: 340, overflow: 'hidden' }}>
-                <div className="handwriting-paper-content" style={{ paddingTop: 25 }}>
-                  <div className="handwriting-title">Coal Cover</div>
-                  <div className="handwriting-byline">Mark Parsons Jr.</div>
-                  <div className="handwriting-line">I was born in the dust</div>
-                  <div className="handwriting-line">Where the coal dust falls</div>
-                  <div className="handwriting-line">Through the cracks in the walls</div>
-                  <div className="handwriting-line" style={{ opacity: .28 }}>Of my daddy's house…</div>
-                  <div className="handwriting-signature" style={{ marginTop: 16 }}>ink in motion ✧</div>
-                </div>
-              </div>
-              <div className="text-paper font-serif italic text-sm px-2 py-3">
-                Words appear stroke by stroke during playback.
-              </div>
-            </div>
-          </div>
-        </div>
+      <section className={styles.section} id="how-it-works" aria-label="How it works">
+        <ol className={styles.steps}>
+          {steps.map(([title, description], i) => <li key={title}>
+            <span className={styles.label} aria-hidden="true">0{i + 1}</span>
+            <h2>{title}</h2>
+            <p>{description}</p>
+          </li>)}
+        </ol>
       </section>
 
-      {/* How it works */}
-      <section className="bg-ink text-paper py-20 border-y-[3px] border-ink">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="font-mono text-[10px] tracking-[0.2em] uppercase text-gold mb-3">
-            // How It Works
-          </div>
-          <h2 className="font-display text-5xl md:text-7xl uppercase tracking-tight leading-none mb-12">
-            Three steps.<br />
-            <span className="text-gold">Real</span> sync.
-          </h2>
-
-          <div className="grid md:grid-cols-3 gap-8">
-            {[
-              { n: '01', title: 'Upload', desc: 'Choose an MP3, M4A or WAV from your iPhone Files or computer.' },
-              { n: '02', title: 'Synchronize', desc: "Whisper and Deepgram produce timestamps you can correct line by line." },
-              { n: '03', title: 'Handwritten Playback', desc: 'Watch each line write itself on vintage paper, then download .lrc for INK.' },
-            ].map((step) => (
-              <div key={step.n} className="border-2 border-paper p-6">
-                <div className="font-display text-7xl text-gold leading-none mb-4">{step.n}</div>
-                <div className="font-mono text-xs tracking-widest uppercase mb-3 text-gold">{step.title}</div>
-                <div className="font-serif italic text-lg leading-snug">{step.desc}</div>
-              </div>
+      <section className={styles.section} id="creative-workshop">
+        <div className={styles.workshop}>
+          <header>
+            <p className={styles.label}>Creative workshop</p>
+            <h2>Bring a song.<br /><em>Try a take.</em></h2>
+            <p>Already have timed lyrics? Open a tool and load your .lrc and recording once. Your files stay in your browser.</p>
+          </header>
+          <ul>
+            {tools.map(([key, name, description]) => (
+              <li key={key}>
+                <Link href={'/workshop?feature=' + key} className={styles.tool}>
+                  <h3>{name}</h3>
+                  <Arrow />
+                  <p>{description}</p>
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       </section>
 
-      {/* Pricing */}
-      <section className="max-w-6xl mx-auto px-6 py-20" id="pricing">
-        <div className="font-mono text-[10px] tracking-[0.2em] uppercase text-blood mb-3">
-          // Pricing
-        </div>
-        <h2 className="font-display text-5xl md:text-7xl uppercase tracking-tight leading-none mb-12">
-          Pay how you<br />play.
-        </h2>
-
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className="border-2 border-ink p-8 hard-shadow bg-paper">
-            <div className="font-mono text-xs tracking-widest uppercase text-mute">Subscription</div>
-            <div className="font-display text-4xl uppercase mt-1">LRC Forge</div>
-            <div className="flex items-baseline gap-2 mt-6">
-              <span className="font-display text-7xl">$9</span>
-              <span className="font-serif italic text-mute">/ month</span>
-            </div>
-            <div className="font-mono text-xs text-mute mt-1">unlimited songs · cancel anytime</div>
-            <ul className="mt-8 space-y-3 font-serif text-lg">
-              <li><span className="text-blood font-bold">→</span> Unlimited .lrc generations</li>
-              <li><span className="text-blood font-bold">→</span> Smart or Strict mode</li>
-              <li><span className="text-blood font-bold">→</span> One login across every Forge tool</li>
-            </ul>
-            <a
-              href={HUB_PRICING}
-              className="mt-8 block text-center bg-ink text-paper py-4 font-display text-xl tracking-wider uppercase hover:bg-blood transition-colors"
-            >
-              Get it on WorkinWithAI →
-            </a>
-          </div>
-
-          <div className="border-2 border-ink p-8 hard-shadow-blood bg-paper relative">
-            <div className="absolute -top-3 left-4 bg-blood text-paper px-3 py-1 font-mono text-[10px] tracking-widest uppercase">
-              Best Value
-            </div>
-            <div className="font-mono text-xs tracking-widest uppercase text-mute">Everything</div>
-            <div className="font-display text-4xl uppercase mt-1">The Forge Pass</div>
-            <div className="flex items-baseline gap-2 mt-6">
-              <span className="font-display text-7xl">$24</span>
-              <span className="font-serif italic text-mute">/ month</span>
-            </div>
-            <div className="font-mono text-xs text-mute mt-1">all five Forge tools · one bill</div>
-            <ul className="mt-8 space-y-3 font-serif text-lg">
-              <li><span className="text-blood font-bold">→</span> LRC Forge included</li>
-              <li><span className="text-blood font-bold">→</span> Record → polish → master → release → present</li>
-              <li><span className="text-blood font-bold">→</span> New Forge tools as they ship</li>
-            </ul>
-            <a
-              href={HUB_PRICING}
-              className="mt-8 block text-center bg-blood text-paper py-4 font-display text-xl tracking-wider uppercase hover:bg-ink transition-colors"
-            >
-              Get the Forge Pass →
-            </a>
-          </div>
-        </div>
-
-        <div className="text-center mt-8 font-mono text-xs text-mute">
-          Every new account gets <strong className="text-ink">1 free song</strong> to try it out.
+      <section className={styles.section} id="pricing">
+        <header className={styles.pricing}>
+          <h2>Pricing</h2>
+          <p>Every new account includes <strong>one free song.</strong></p>
+        </header>
+        <div className={styles.plans}>
+          {plans.map((plan, i) =>
+            <article key={plan.title}>
+              <h3>{plan.title}</h3>
+              <p className={styles.price}><span>${plan.price}</span> / month</p>
+              <p>{plan.summary}</p>
+              <ul>{plan.features.map(feature => <li key={feature}>{feature}</li>)}</ul>
+              <a href={HUB_PRICING} className={i ? styles.primary : styles.secondary}>
+                {plan.action} <Arrow />
+              </a>
+            </article>
+          )}
         </div>
       </section>
 
-      {/* Creative workshop */ }
-      <section className="bg-paper border-t-[3px] border-ink py-20" id="creative-workshop">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="font-mono text-[10px] tracking-[0.2em] uppercase text-blood mb-3">// Creative Workshop</div>
-          <h2 className="font-display text-5xl md:text-7xl uppercase tracking-tight leading-none mb-6">
-            More than an<br/><span className="text-blood italic font-serif">LRC file.</span>
-          </h2>
-          <p className="font-serif italic text-xl text-mute max-w-2xl mb-12">
-            Load your recording and timed lyrics once. Practice a verse, check your phrasing, then turn the chorus into a clip.
-          </p>
-          <div className="grid md:grid-cols-2 gap-4">
-            {[
-              {feature:'karaoke',title:'Karaoke Player',desc:'Sing along word by word, slow down a tricky line or loop the chorus. Line-only files use estimated word timing.'},
-              {feature:'video',title:'Lyric Video Generator',desc:'Choose a look, add your artist name and render a full song or hook in landscape or portrait. Export MP4 where supported, or WebM.'},
-              {feature:'timing',title:'Vocal Timing Coach',desc:'Compare a solo vocal with your lyric cues or beat grid. See how many milliseconds early or late you came in, then listen back.'},
-              {feature:'snippets',title:'Hook Extractor',desc:'Find repeated lines and chorus highlights. Preview the exact 15–30 second cut, download a WAV or make a vertical lyric video.'},
-              {feature:'structure',title:'Song Structure Mapper',desc:'Map verses, choruses and breaks. Move a boundary, split or merge sections and download your arrangement as JSON for INK.'},
-            ].map(item=><Link key={item.feature} href={'/workshop?feature='+item.feature}
-              className="border-2 border-ink p-6 flex flex-col justify-between gap-5 hover:hard-shadow hover:bg-gold/10 focus-visible:outline-4 focus-visible:outline-blood">
-              <div>
-                <h3 className="font-display text-2xl uppercase tracking-tight">{item.title}</h3>
-                <p className="font-serif italic text-lg text-mute mt-1">{item.desc}</p>
-              </div>
-              <span className="font-mono text-xs font-bold uppercase text-blood tracking-wider">Open {item.title} →</span>
-            </Link>)}
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t-[3px] border-ink py-8">
-        <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-4">
-          <div className="font-mono text-[10px] tracking-widest uppercase text-mute">
-            © 2026 · Mark Parsons Jr. · Monterey, CA
-          </div>
-          <div className="flex gap-6 font-mono text-[10px] tracking-widest uppercase">
-            <Link href="/pricing" className="hover:text-blood">Pricing</Link>
-            <a href="/login" className="hover:text-blood">Log In</a>
-            <a href="mailto:hello@lrcforge.com" className="hover:text-blood">Contact</a>
-          </div>
-        </div>
+      <footer className={styles.footer}>
+        <span>© 2026 · Mark Parsons Jr. · Monterey, CA</span>
+        <Link href="/pricing">Pricing</Link>
+        <a href="/login">Sign in</a>
+        <a href="mailto:hello@lrcforge.com">Contact</a>
       </footer>
     </main>
   );

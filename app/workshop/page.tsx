@@ -13,13 +13,20 @@ export default async function WorkshopPage({searchParams}:{searchParams:Promise<
   const {feature}=await searchParams;
   const known=['karaoke','video','timing','snippets','structure'];
   const initialTab=(known.includes(feature||'')?feature:'karaoke') as Feature;
-  return <main className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-5">
-    <nav className="flex flex-wrap gap-3 items-center justify-between border-b-2 border-ink pb-5">
-      <Link href="/" className="font-display text-xl sm:text-3xl uppercase">← LRC Forge</Link>
-      <Link href="/tool" className="bg-blood text-paper px-3 py-3 font-display uppercase text-sm sm:text-base">Generate lyrics →</Link>
+  return <main className="forge-stage">
+    <nav className="forge-nav" aria-label="Workshop">
+      <Link href="/" className="forge-logo">
+        <svg aria-hidden="true" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+          <path d="M2 14v4M7.5 9v14M13 3v26M18.5 11v10M24 6v20M29.5 13v6"/>
+        </svg>LRC Forge
+      </Link>
+      <Link href="/tool">Generate lyrics
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></Link>
     </nav>
     <FeatureStudio initialTab={initialTab}/>
-    <p className="font-serif italic text-mute text-center">Workshop files stay in your browser. Download your edits before leaving.</p>
-    <div className="text-center"><Link className="font-mono text-xs underline underline-offset-4" href="/dashboard">Open a saved song from your catalog →</Link></div>
+    <footer className="forge-foot">
+      <Link href="/dashboard">Open a saved song from your catalog <span aria-hidden="true">→</span></Link>
+      <p>Files stay in this browser. Download your edits before leaving.</p>
+    </footer>
   </main>;
 }

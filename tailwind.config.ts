@@ -8,11 +8,11 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: '#0f0e0c',
-        paper: '#f4f1ea',
-        blood: '#d63f1e',
-        gold: '#e8b923',
-        mute: '#6b665e',
+        ink: '#fff6e4',
+        paper: '#091424',
+        blood: '#ffc36b',
+        gold: '#ffc36b',
+        mute: '#afbdcf',
       },
       fontFamily: {
         display: ['Anton', 'sans-serif'],
