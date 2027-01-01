@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { StemPlayer, Levels } from '@/lib/stem-player';
 import type { LrcLine } from '@/lib/lrc-timing';
 import { lyricLines } from '@/lib/song-features';
 import { paintVideoFrame, type VideoStyle } from '@/lib/video-frame';
@@ -13,7 +14,10 @@ type Props = {
   playbackTime?: number;
   clip?: ClipRange;
   active?: boolean;
-  player?: RefObject<HTMLAudioElement | null>;
+  player?: RefObject<HTMLAudioElement | StemPlayer | null>;
+  stems?: StemPlayer | null;
+  levels?: Levels;
+  loadingStems?: boolean;
   onBusyChange?: (busy: boolean) => void;
 };
 
@@ -21,7 +25,7 @@ const field = 'block w-full min-w-0 mt-1 p-2 border-2 border-ink bg-paper text-b
 const formatName = (mime: string) => mime.startsWith('video/mp4') ? 'MP4' : 'WebM';
 
 export default function LyricVideoExport({
-  lines, audioFile, title, playbackTime = 0, clip, active = true, player, onBusyChange,
+  lines, audioFile, title, playbackTime = 0, clip, active = true, player, stems, levels, loadingStems, onBusyChange,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const rendered = useRef<HTMLVideoElement>(null);
@@ -66,7 +70,7 @@ export default function LyricVideoExport({
     setResult(null);
     setError('');
     return () => { job.current?.abort(); };
-  }, [audioFile, lyrics, style, wide, mime, range?.start, range?.end]);
+  }, [audioFile, stems, levels, lyrics, style, wide, mime, range?.start, range?.end]);
   useEffect(() => () => { if (result) URL.revokeObjectURL(result.url); }, [result]);
 
   useEffect(() => {
@@ -98,7 +102,8 @@ export default function LyricVideoExport({
 
   async function exportVideo() {
     const el = canvas.current;
-    if (!el || !audioFile || !mime || job.current) return;
+    const audio = stems ?? audioFile;
+    if (!el || !audio || !mime || job.current) return;
     const controller = new AbortController();
     job.current = controller;
     onBusyChange?.(true);
@@ -108,7 +113,7 @@ export default function LyricVideoExport({
     setResult(null);
     try {
       const blob = await recordLyricVideo({
-        canvas: el, audio: audioFile, clip: range, mime, signal: controller.signal,
+        canvas: el, audio, clip: range, mime, signal: controller.signal,
         paint: at => paintVideoFrame(el, lyrics, at, style), progress: setProgress,
       });
       if (controller.signal.aborted) return;
@@ -136,7 +141,7 @@ export default function LyricVideoExport({
   return <div className="space-y-4">
     <div className="forge-panel-heading">
       <h3>Lyric video generator</h3>
-      <p>Design a lyric video with your original audio. Play the recording above to preview the lyrics.</p>
+      <p>{stems ? 'Export uses the current stem volumes and mutes.' : 'Export uses your original audio.'} Press Play above to preview the lyrics.</p>
     </div>
     <div className="grid md:grid-cols-2 items-center gap-5">
       <div className="min-w-0">
@@ -198,7 +203,7 @@ export default function LyricVideoExport({
         <progress max={100} value={progress} aria-label="Video rendering progress" className="max-w-full accent-blood" />
         <span className="font-mono text-sm">{progress}%</span>
       </> : <button type="button" className="bg-blood text-paper px-5 py-3 font-mono font-bold text-sm disabled:opacity-40"
-        disabled={!audioFile || !lyrics.length || !mime} onClick={() => void exportVideo()}>
+        disabled={loadingStems || (!audioFile && !stems) || !lyrics.length || !mime} onClick={() => void exportVideo()}>
         Export {mime && formatName(mime)} video
       </button>}
       <span className="font-mono text-xs">{wide ? '1280 × 720' : '720 × 1280'} · {range ? 'Hook' : 'Full song'}</span>

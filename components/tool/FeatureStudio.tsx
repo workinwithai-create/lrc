@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { serializeLrc, workshopLrc, type LrcDocument } from '@/lib/lrc-timing';
 import { detectHooks, detectSections, lyricLines, type SongSection } from '@/lib/song-features';
 import type { Clip } from '@/lib/hook-audio';
+import StemMixer, { useStemMixer } from './StemMixer';
 import Karaoke, { clock } from './Karaoke';
 import LyricVideoExport from './LyricVideoExport';
 import TimingCoach from './TimingCoach';
@@ -14,7 +15,7 @@ type Feature = 'karaoke'|'video'|'timing'|'snippets'|'structure';
 type Props = { loadingAudio?: boolean; onLocalAudio?: (file: File) => void; initialLrc?: string; initialAudio?: File | null; initialTab?: Feature };
 const tabs: {key: Feature; title: string; icon: string; hint: string}[] = [
   { key:'karaoke', title:'Karaoke', icon:'M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0z M5 10v1a7 7 0 1 0 14 0v-1 M12 18v4 M8 22h8',
-    hint:'Play the song and follow the highlighted words. Use an instrumental version with the same timing to sing without the lead vocal.' },
+    hint:'Play the song and follow the highlighted words. Add matching stems to adjust the vocals and backing separately.' },
   { key:'video', title:'Video', icon:'M3 4h18v16H3z M10 9l5 3-5 3z',
     hint:'Turn the audio and lyrics into a video. Preview with Play, choose a style, then tap Export. No camera needed.' },
   { key:'timing', title:'Timing', icon:'M3 10v4 M7.5 6v12 M12 2v20 M16.5 7v10 M21 10v4',
@@ -40,7 +41,7 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
   const [audio, setAudio] = useState<File | null>(initialAudio);
   const [activeTab, setActiveTab] = useState(initialTab);
   const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [originalDuration, setDuration] = useState(0);
   const [loop, setLoop] = useState<number | null>(null);
   const [preview, setPreview] = useState<Clip | null>(null);
   const [videoClip, setVideoClip] = useState<Clip>();
@@ -51,6 +52,12 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
   const [changing, setChanging] = useState(false);
   const [rate, setRate] = useState(1);
   const player = useRef<HTMLAudioElement>(null);
+  const mixer = useStemMixer(audio);
+  const mixTab = activeTab === 'karaoke' || activeTab === 'video';
+  const stems = mixTab && mixer.enabled ? mixer.player : null;
+  const duration = stems?.duration ?? originalDuration;
+  const transport = useMemo(() => stems ? { current: stems } : player, [stems]);
+  const [playing, setPlaying] = useState(false);
   const request = useRef(0);
   const panelId = useId();
   const tabIndex = tabs.findIndex(t => t.key === activeTab);
@@ -78,6 +85,11 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
   }, [audio]);
   useEffect(() => {
     const el = player.current!;
+    if (stems) {
+      stems.pause();
+      stems.setLoop(undefined, 0);
+      stems.playbackRate = 1;
+    }
     el.pause();
     if (el.readyState) el.currentTime = 0;
     el.playbackRate = 1;
@@ -92,10 +104,30 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
     setSession(n => n + 1);
   }, [audio, doc]);
 
+  // Keep the original File and its media element intact while auditioning a mix.
+  useEffect(() => {
+    const el = transport.current!;
+    setPlaying(false);
+    setLoop(null);
+    setPreview(null);
+    if (stems && player.current!.readyState) stems.setLoop(undefined, player.current!.currentTime);
+    setTime(el.currentTime);
+    return () => {
+      el.pause();
+      const original = player.current;
+      if (stems && original?.readyState) original.currentTime = Math.min(original.duration, stems.currentTime);
+    };
+  }, [transport, stems]);
+
+  useEffect(() => {
+    if (stems) stems.playbackRate = rate;
+    else player.current!.playbackRate = rate;
+  }, [stems, rate]);
+
   // Use the media clock for every tool. The native timeupdate event alone is
   // too infrequent for short words and the end of a bounded preview.
   useEffect(() => {
-    const el = player.current!;
+    const el = transport.current!;
     let frame = 0;
     let last = -1;
     const section = loop !== null ? sections[loop] : undefined;
@@ -105,7 +137,7 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
         el.pause();
         if (!el.ended) el.currentTime = preview.end;
         setPreview(null);
-      } else if (section && (el.currentTime >= section.end || el.ended)) {
+      } else if (!stems && section && (el.currentTime >= section.end || el.ended)) {
         const repeat = el.ended;
         el.currentTime = section.start;
         if (repeat) void el.play().catch(() => setError('Press Play to resume the loop.'));
@@ -119,12 +151,18 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
       update();
       if (!el.paused) frame = requestAnimationFrame(tick);
     }
+    function stopped() {
+      setPlaying(false);
+      update();
+    }
     function start() {
+      setPlaying(true);
       cancelAnimationFrame(frame);
       tick();
     }
     function onSeek() {
       setTime(el.currentTime);
+      if (stems) return; // Stem scrubbing handles the loop synchronously.
       const range = preview ?? section;
       if (range && (el.currentTime < range.start - .02 || el.currentTime > range.end + .02)) {
         setPreview(null);
@@ -134,16 +172,18 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
     el.addEventListener('play', start);
     el.addEventListener('seeked', onSeek);
     el.addEventListener('timeupdate', update);
-    el.addEventListener('ended', update);
+    el.addEventListener('ended', stopped);
+    el.addEventListener('pause', stopped);
     if (!el.paused) start();
     return () => {
       cancelAnimationFrame(frame);
       el.removeEventListener('play', start);
       el.removeEventListener('seeked', onSeek);
       el.removeEventListener('timeupdate', update);
-      el.removeEventListener('ended', update);
+      el.removeEventListener('ended', stopped);
+      el.removeEventListener('pause', stopped);
     };
-  }, [loop, sections, preview]);
+  }, [loop, sections, preview, transport, stems]);
 
   async function importLyrics(file: File) {
     const id = ++request.current;
@@ -158,10 +198,11 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
     } catch { if (id === request.current) setError('Could not open that LRC. Try a local copy.'); }
   }
 
-  function playAt(seconds: number) {
-    const el = player.current!;
+  function playAt(seconds: number, repeat?: SongSection) {
+    const el = transport.current!;
     if (!duration) return;
-    el.currentTime = Math.max(0, Math.min(duration, seconds));
+    if (stems) stems.setLoop(repeat, seconds);
+    else el.currentTime = Math.max(0, Math.min(duration, seconds));
     setTime(el.currentTime);
     void el.play().catch(e => { if (e.name !== 'AbortError') setError('Press Play to start the recording.'); });
   }
@@ -174,7 +215,8 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
 
   function switchTab(key: Feature) {
     if (busy || key === activeTab) return;
-    player.current?.pause();
+    transport.current?.pause();
+    stems?.setLoop();
     setActiveTab(key);
     setChanging(false);
     setLoop(null);
@@ -225,7 +267,7 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
     <div className="border-2 border-t-0 border-ink p-3 sm:p-6 bg-paper space-y-4">
       <p className="text-sm leading-relaxed">{tabs[tabIndex].hint}</p>
       {loadingAudio && <p role="status" className="font-bold">Opening the saved recording…</p>}
-      {!loadingAudio && !audio && doc.lines.length > 0 && (activeTab === 'karaoke' || activeTab === 'video') &&
+      {!loadingAudio && !audio && !stems && doc.lines.length > 0 && (activeTab === 'karaoke' || activeTab === 'video') &&
         <p className="text-sm"><strong>Lyrics loaded. Add the matching audio.</strong> On iPhone, tap <b>Choose File</b> and pick your song from Files. This copy stays in your browser.</p>}
       <div className={(loadingAudio || (loaded && !changing) ? 'hidden' : 'grid') + ' gap-2 ' + (!initialLrc ? 'sm:grid-cols-2' : '')}>
         {!initialLrc && <label className="forge-input">
@@ -251,29 +293,46 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
         </label>
       </div>
       {(error || doc.error) && <p role="alert" className="text-sm text-blood">{error || doc.error}</p>}
-      <div hidden={!audio}>
-        {audio && <div className="text-xs mb-2 break-all"><strong>{duration ? 'Ready to play' : 'Loading audio'}</strong> · {audio.name}</div>}
-        <audio ref={player} controls={!busy} preload="metadata" className="w-full block" aria-label="Workshop audio"
-          onLoadedMetadata={e => {
-            const seconds = e.currentTarget.duration;
-            if (Number.isFinite(seconds) && seconds > 0) setDuration(seconds);
-            else setError('Could not read the recording length. Try a WAV or MP3.');
+      <div hidden={!mixTab || loadingAudio}>
+        <StemMixer mixer={mixer} original={audio} busy={busy || !!loadingAudio} time={time} playing={playing}
+          toggle={() => {
+            if (!stems) return;
+            if (!stems.paused) stems.pause();
+            else void stems.play().catch(() => setError('Could not start the mix. Press Play to retry.'));
           }}
-          onError={e => {
-            if (e.currentTarget.hasAttribute('src')) {
-              setDuration(0);
-              setError('Could not play this recording. Choose a supported audio file.');
-            }
+          scrub={at => {
+            if (!stems) return;
+            const range = loop === null ? null : sections[loop];
+            if (range && (at < range.start || at >= range.end)) setLoop(null);
+            stems.currentTime = at;
           }}/>
+      </div>
+      <div hidden={!audio && !stems}>
+        <div hidden={!!stems}>
+          {audio && <div className="text-xs mb-2 break-all"><strong>{duration ? 'Ready to play' : 'Loading audio'}</strong> · {audio.name}</div>}
+          <audio ref={player} controls={!busy} preload="metadata" className="w-full block" aria-label="Workshop audio"
+            onLoadedMetadata={e => {
+              const seconds = e.currentTarget.duration;
+              if (Number.isFinite(seconds) && seconds > 0) setDuration(seconds);
+              else setError('Could not read the recording length. Try a WAV or MP3.');
+            }}
+            onError={e => {
+              if (e.currentTarget.hasAttribute('src')) {
+                setDuration(0);
+                setError('Could not play this recording. Choose a supported audio file.');
+              }
+            }}/>
+        </div>
         <div className="flex items-center flex-wrap justify-between gap-2 mt-2 text-[11px] text-mute">
           <span><span className="hidden sm:inline">{clock(time)} / {clock(duration)} · </span>{spoken.length} lines · {sections.length} sections</span>
           {activeTab === 'karaoke' && <label>Speed
             <select className="bg-paper border border-ink/40 p-2 ml-2" value={rate}
-              onChange={e => { const speed = Number(e.target.value); player.current!.playbackRate = speed; setRate(speed); }}>
+              onChange={e => setRate(Number(e.target.value))}>
               {[.5,.75,.9,1,1.1,1.25].map(n => <option value={n} key={n}>{n}×</option>)}
             </select>
           </label>}
         </div>
+        {stems && rate !== 1 && <p className="text-xs text-mute">Changing stem speed also changes pitch. Videos render at normal speed.</p>}
         {!!duration && spoken.at(-1) && spoken.at(-1)!.seconds > duration &&
           <p className="mt-2 text-sm text-blood">Some lyrics fall after this recording ends. Check that the files match.</p>}
       </div>
@@ -284,11 +343,16 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
             'Start with timed lyrics from your files or generate them in the studio. Switch tools here without loading the song again.'}
         </p> : <>
           {activeTab === 'karaoke' && duration > 0 && <Karaoke lines={spoken} sections={sections} time={time} duration={duration}
-            loop={loop} seek={seek} onLoop={i => { setLoop(i); if (i !== null) playAt(sections[i].start); }}
+            loop={loop} seek={seek} onLoop={i => {
+              setLoop(i);
+              if (i !== null) playAt(sections[i].start, sections[i]);
+              else stems?.setLoop();
+            }}
             download={() => download(new Blob([serializeLrc(doc)],{type:'text/plain;charset=utf-8'}),'-enhanced.lrc')}/>}
           <div hidden={activeTab !== 'video' || !duration}>
-            <LyricVideoExport active={activeTab === 'video'} player={player} lines={doc.lines} audioFile={audio} title={title} playbackTime={activeTab === 'video' ? time : 0}
-              clip={videoClip} onBusyChange={rendering => { if (rendering) player.current?.pause(); setBusy(rendering); }}/>
+            <LyricVideoExport active={activeTab === 'video'} player={transport} stems={stems} levels={mixer.levels} loadingStems={mixer.loading}
+              lines={doc.lines} audioFile={audio} title={title} playbackTime={activeTab === 'video' ? time : 0}
+              clip={videoClip} onBusyChange={rendering => { if (rendering) transport.current?.pause(); setBusy(rendering); }}/>
           </div>
           <TimingCoach lines={spoken} audioFile={audio} time={time} player={player} active={activeTab === 'timing'} seek={seek}/>
           <HookExtractor hooks={hooks} file={audio} duration={duration} active={activeTab === 'snippets'}

@@ -1,3 +1,5 @@
+import type { StemPlayer } from './stem-player';
+
 export type ClipRange = { start: number; end: number };
 
 export function videoRange(duration: number, clip?: ClipRange) {
@@ -20,7 +22,7 @@ export function recordingFormats(supports: (mime: string) => boolean) {
 
 type Options = {
   canvas: HTMLCanvasElement;
-  audio: File;
+  audio: File | StemPlayer;
   clip?: ClipRange;
   mime: string;
   signal: AbortSignal;
@@ -34,7 +36,7 @@ export async function recordLyricVideo({ canvas, audio, clip, mime, signal, pain
   const context = new AudioContext();
   const tracks: MediaStreamTrack[] = [];
   let recorder: MediaRecorder | undefined;
-  let source: AudioBufferSourceNode | undefined;
+  let sources: AudioBufferSourceNode[] = [];
   let frame = 0;
   let flush = 0;
   let interrupt: (error: Error) => void;
@@ -52,7 +54,7 @@ export async function recordLyricVideo({ canvas, audio, clip, mime, signal, pain
     const ready = context.resume();
     const [buffer] = await Promise.race([
       Promise.all([
-        audio.arrayBuffer().then(data => context.decodeAudioData(data)),
+        'connect' in audio ? audio : audio.arrayBuffer().then(data => context.decodeAudioData(data)),
         ready,
         document.fonts.ready,
       ]),
@@ -62,13 +64,19 @@ export async function recordLyricVideo({ canvas, audio, clip, mime, signal, pain
     const length = end - start;
     window.clearTimeout(watchdog);
     watchdog = window.setTimeout(timeout, (length + 15) * 1000);
-    const node = context.createBufferSource();
-    source = node;
-    node.buffer = buffer;
     const output = context.createMediaStreamDestination();
     tracks.push(...output.stream.getAudioTracks());
-    node.connect(output);
-    node.connect(context.destination);
+    const bus = context.createGain();
+    bus.connect(output);
+    bus.connect(context.destination);
+    if ('connect' in buffer) {
+      sources = buffer.connect(context, bus).map(track => track.source);
+    } else {
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(bus);
+      sources = [source];
+    }
     paint(start);
     // A handwritten reveal needs few frames. Keep software encoders in step with audio.
     const fps = mime.includes('avc1') ? 24 : 12;
@@ -91,7 +99,7 @@ export async function recordLyricVideo({ canvas, audio, clip, mime, signal, pain
         const type = (chunks[0].type || capture.mimeType || mime).split(';')[0];
         resolve(new Blob(chunks, { type }));
       };
-      node.onended = () => {
+      sources[0].onended = () => {
         complete = true;
         // Let the final audio packet reach the muxer before stopping the recorder.
         flush = window.setTimeout(() => {
@@ -99,11 +107,11 @@ export async function recordLyricVideo({ canvas, audio, clip, mime, signal, pain
         }, 85);
       };
       capture.start();
-      const zero = context.currentTime;
-      node.start(zero, start, length);
+      const zero = context.currentTime + .015;
+      for (const node of sources) node.start(zero, start, length);
       let previous = -1;
       function draw() {
-        const elapsed = Math.min(length, context.currentTime - zero);
+        const elapsed = Math.max(0, Math.min(length, context.currentTime - zero));
         try {
           if (elapsed - previous >= 1 / fps) {
             paint(start + elapsed);
@@ -164,7 +172,7 @@ export async function recordLyricVideo({ canvas, audio, clip, mime, signal, pain
     signal.removeEventListener('abort', cancel);
     document.removeEventListener('visibilitychange', visible);
     cancelAnimationFrame(frame);
-    if (source) {
+    for (const source of sources) {
       source.onended = null;
       source.disconnect();
     }
