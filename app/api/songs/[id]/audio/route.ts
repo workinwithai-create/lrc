@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient, createAdmin } from '@/lib/supabase/server';
-import { AUDIO_UPLOAD_BUCKET, MAX_AUDIO_BYTES } from '@/lib/audio-storage';
+import { AUDIO_UPLOAD_BUCKET, MAX_AUDIO_BYTES, isUserAudioPath } from '@/lib/audio-storage';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest, context: Context) {
   const result = await ownerSong(id);
   if (result.error) return result.error;
   const { user, song } = result;
-  if (!user || !song?.audio_path || !song.audio_path.startsWith(`${user.id}/`)) {
+  if (!user || !song?.audio_path || !isUserAudioPath(song.audio_path, user.id)) {
     return NextResponse.json({ error: 'No saved recording for this song' }, { status: 404 });
   }
   const isDownload = request.nextUrl.searchParams.get('download') === '1';
