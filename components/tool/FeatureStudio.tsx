@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { serializeLrc, workshopLrc, type LrcDocument } from '@/lib/lrc-timing';
 import { detectHooks, detectSections, lyricLines, type SongSection } from '@/lib/song-features';
+import { withGuideLevel } from '@/lib/stem-player';
 import type { Clip } from '@/lib/hook-audio';
 import StemMixer, { useStemMixer } from './StemMixer';
 import Karaoke, { clock } from './Karaoke';
@@ -17,7 +18,7 @@ const tabs: {key: Feature; title: string; icon: string; hint: string}[] = [
   { key:'karaoke', title:'Karaoke', icon:'M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0z M5 10v1a7 7 0 1 0 14 0v-1 M12 18v4 M8 22h8',
     hint:'Play the song and follow the highlighted words. Add matching stems to adjust the vocals and backing separately.' },
   { key:'video', title:'Video', icon:'M3 4h18v16H3z M10 9l5 3-5 3z',
-    hint:'Turn the audio and lyrics into a video. Preview with Play, choose a style, then tap Export. No camera needed.' },
+    hint:'Choose a video style and preview your mix. For adjustable guide vocals, add separate vocal and instrumental stems.' },
   { key:'timing', title:'Timing', icon:'M3 10v4 M7.5 6v12 M12 2v20 M16.5 7v10 M21 10v4',
     hint:'Measure how early or late you sing each line using a solo vocal take.' },
   { key:'snippets', title:'Hooks', icon:'M9 6a3 3 0 1 0-6 0 3 3 0 1 0 6 0 M9 18a3 3 0 1 0-6 0 3 3 0 1 0 6 0 M8 8l13 13 M8 16L21 3',
@@ -44,6 +45,7 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
   const [originalDuration, setDuration] = useState(0);
   const [loop, setLoop] = useState<number | null>(null);
   const [preview, setPreview] = useState<Clip | null>(null);
+  const [karaokeRequest, setKaraokeRequest] = useState(0);
   const [videoClip, setVideoClip] = useState<Clip>();
   const [edits, setEdits] = useState<SongSection[] | null>(null);
   const [error, setError] = useState('');
@@ -97,6 +99,7 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
     setTime(0);
     setLoop(null);
     setPreview(null);
+    setKaraokeRequest(0);
     setVideoClip(undefined);
     setEdits(null);
     setBusy(false);
@@ -337,6 +340,13 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
           <p className="mt-2 text-sm text-blood">Some lyrics fall after this recording ends. Check that the files match.</p>}
       </div>
 
+      {activeTab === 'karaoke' && !!duration && spoken.length > 0 &&
+        <button type="button" className="forge-action forge-primary w-full sm:w-auto" disabled={busy || mixer.loading}
+          onClick={() => {
+            setVideoClip(undefined);
+            setKaraokeRequest(n => n + 1);
+            switchTab('video');
+          }}>Make karaoke video</button>}
       <div key={session} id={panelId} role="tabpanel" aria-labelledby={panelId + tabIndex}>
         {!showTools ? <p className="text-xs leading-relaxed text-mute">
           {doc.lines.length ? 'This file contains section markers only. Open Map to edit them.' :
@@ -351,6 +361,9 @@ export default function FeatureStudio({initialLrc='', initialAudio=null, initial
             download={() => download(new Blob([serializeLrc(doc)],{type:'text/plain;charset=utf-8'}),'-enhanced.lrc')}/>}
           <div hidden={activeTab !== 'video' || !duration}>
             <LyricVideoExport active={activeTab === 'video'} player={transport} stems={stems} levels={mixer.levels} loadingStems={mixer.loading}
+              karaokeRequest={karaokeRequest} duration={duration} playing={playing}
+              artistName={doc.metadata.find(x => /^\[ar:/i.test(x))?.slice(4,-1).trim()}
+              onGuideLevel={value => mixer.setLevels(prev => withGuideLevel(prev, value))}
               lines={doc.lines} audioFile={audio} title={title} playbackTime={activeTab === 'video' ? time : 0}
               clip={videoClip} onBusyChange={rendering => { if (rendering) transport.current?.pause(); setBusy(rendering); }}/>
           </div>

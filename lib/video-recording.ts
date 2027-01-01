@@ -13,9 +13,9 @@ export function videoRange(duration: number, clip?: ClipRange) {
   return { start, end: Math.min(end, duration) };
 }
 
-export function recordingFormats(supports: (mime: string) => boolean) {
+export function recordingFormats(supports: (mime: string) => boolean, fullHD = false) {
   // Prefer interoperable H.264 + AAC. Some engines negotiate their own MP4 codecs.
-  const mp4 = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4'].find(supports);
+  const mp4 = [fullHD ? 'video/mp4;codecs=avc1.42E028,mp4a.40.2' : 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4'].find(supports);
   const webm = ['video/webm;codecs=vp8,opus', 'video/webm'].find(supports);
   return [mp4, webm].filter((mime): mime is string => !!mime);
 }
@@ -83,7 +83,7 @@ export async function recordLyricVideo({ canvas, audio, clip, mime, signal, pain
     tracks.push(...canvas.captureStream(fps).getVideoTracks());
     if (tracks.length !== 2) throw new Error('Could not capture both picture and sound.');
     const capture = new MediaRecorder(new MediaStream(tracks), {
-      mimeType: mime, videoBitsPerSecond: 4_000_000, audioBitsPerSecond: 192_000,
+      mimeType: mime, videoBitsPerSecond: canvas.width >= 1920 ? 7_000_000 : 4_000_000, audioBitsPerSecond: 192_000,
     });
     recorder = capture;
     const finished = new Promise<Blob>((resolve, reject) => {

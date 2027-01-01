@@ -148,3 +148,8 @@ export class StemPlayer extends EventTarget {
     this.context = undefined;
   }
 }
+
+// The export control edits the live vocal channel. Leave the backing untouched.
+export function withGuideLevel(levels: Levels, volume: number): Levels {
+  return [{ volume: Math.max(0, Math.min(100, Math.round(volume))), muted: false }, levels[1]];
+}

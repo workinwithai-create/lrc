@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { commonDuration, gain, positionAt, StemPlayer } from './stem-player.ts';
+import { withGuideLevel, commonDuration, gain, positionAt, StemPlayer } from './stem-player.ts';
 
 it('accepts encoder padding without stretching either stem', () => {
   assert.equal(commonDuration(40.05, 40), 40);
@@ -98,4 +98,15 @@ it('schedules both tracks together and uses the same mix for video', async t => 
   player.connect(video as unknown as AudioContext, {} as AudioNode);
   assert.deepEqual(video.levels, [0, .55]);
   player.dispose();
+});
+
+it('uses exact guide levels, including zero, and leaves backing volume and mute alone', () => {
+  const levels = [{ volume: 65, muted: true }, { volume: 87, muted: true }] as const;
+  for (const amount of [0, 15, 27, 30, 50, 100]) {
+    const next = withGuideLevel([...levels], amount);
+    assert.equal(gain(next[0]), amount / 100);
+    assert.equal(next[1], levels[1]);
+    assert.equal(gain(next[1]), 0);
+  }
+  assert.equal(levels[0].muted, true);
 });

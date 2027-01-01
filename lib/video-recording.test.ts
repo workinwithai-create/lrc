@@ -11,6 +11,11 @@ it('prefers H.264/AAC and offers only supported recorder formats', () => {
   assert.deepEqual(recordingFormats(() => false), []);
 });
 
+it('requests AVC level 4.0 for full HD with a generic MP4 fallback', () => {
+  assert.equal(recordingFormats(() => true, true)[0], 'video/mp4;codecs=avc1.42E028,mp4a.40.2');
+  assert.deepEqual(recordingFormats(type => type === 'video/mp4', true), ['video/mp4']);
+});
+
 it('keeps hook timestamps on the original lyric clock and bounds the recording', () => {
   assert.deepEqual(videoRange(105), { start: 0, end: 105 });
   assert.deepEqual(videoRange(1000, { start: 631.25, end: 650 }), { start: 631.25, end: 650 });
